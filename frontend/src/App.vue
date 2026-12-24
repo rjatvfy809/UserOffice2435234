@@ -1,73 +1,88 @@
 <script setup lang="ts">
+import UApp from '@nuxt/ui/components/App.vue'
+import UButton from '@nuxt/ui/components/Button.vue'
 import { onMounted, ref } from 'vue'
+import { RouterView, useRouter } from 'vue-router'
 
-import { api, ApiError, type User } from './api'
-import LoginForm from './components/LoginForm.vue'
+import { api } from './api'
+import LoadError from './components/LoadError.vue'
+import { APP_TITLE } from './router'
+import { session } from './session'
 
-const error = ref('')
-const user = ref<User | null>(null)
+const router = useRouter()
 // Пока не известно, есть ли сессия, не показываем ни форму входа, ни содержимое.
-const checking = ref(true)
-// Проверить вход не удалось (не 401): форму не показываем, только ошибку.
-const authFailed = ref(false)
-
-function isUnauthorized(e: unknown): boolean {
-  return e instanceof ApiError && e.status === 401
-}
-
-function signedOut() {
-  user.value = null
-  error.value = ''
-}
+const ready = ref(false)
+const logoutError = ref('')
 
 async function logout() {
-  error.value = ''
+  logoutError.value = ''
   try {
     await api.logout()
-    signedOut()
-  } catch (e) {
-    error.value = String(e)
+    session.user = undefined
+    await router.replace('/login')
+  } catch {
+    logoutError.value = 'Не удалось выйти, попробуйте ещё раз.'
   }
+}
+
+async function retry() {
+  ready.value = false
+  const { path, query } = router.currentRoute.value
+  await router.replace({ path, query, force: true })
+  ready.value = true
 }
 
 onMounted(async () => {
-  try {
-    user.value = await api.me()
-  } catch (e) {
-    if (!isUnauthorized(e)) {
-      authFailed.value = true
-      error.value = String(e)
-    }
-  } finally {
-    checking.value = false
-  }
+  await router.isReady()
+  ready.value = true
 })
 </script>
 
 <template>
-  <main>
-    <h1>user_office</h1>
-    <p v-if="checking">
-      Проверяю вход…
-    </p>
-    <template v-else-if="user">
-      <p>
-        Вы вошли как <strong>{{ user.login }}</strong>
-        <button @click="logout">
-          Выйти
-        </button>
-      </p>
-      <p>Страница заявки появится здесь</p>
-    </template>
-    <LoginForm
-      v-else-if="!authFailed"
-      @logged-in="user = $event"
-    />
-    <p
-      v-if="error"
-      role="alert"
-    >
-      {{ error }}
-    </p>
-  </main>
+  <UApp :toaster="null">
+    <div class="min-h-screen text-default">
+      <header class="border-b border-default bg-default">
+        <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2 sm:px-6">
+          <p class="py-2 font-semibold text-highlighted">
+            {{ APP_TITLE }}
+          </p>
+          <div
+            v-if="session.user"
+            class="flex min-w-0 items-center gap-3"
+          >
+            <span class="min-w-0 text-sm break-all text-muted">{{ session.user.login }}</span>
+            <UButton
+              color="neutral"
+              variant="outline"
+              class="min-h-11"
+              @click="logout"
+            >
+              Выйти
+            </UButton>
+          </div>
+        </div>
+        <p
+          v-if="logoutError"
+          role="alert"
+          class="px-4 pb-2 text-center text-sm text-error"
+        >
+          {{ logoutError }}
+        </p>
+      </header>
+      <main class="mx-auto max-w-6xl px-4 py-5 sm:px-6 sm:py-8">
+        <p
+          v-if="!ready"
+          role="status"
+          class="text-muted"
+        >
+          Загружаем…
+        </p>
+        <LoadError
+          v-else-if="session.failed"
+          @retry="retry"
+        />
+        <RouterView v-else />
+      </main>
+    </div>
+  </UApp>
 </template>

@@ -1,0 +1,29 @@
+@import "tailwindcss";
+@import "@nuxt/ui";
+
+/* Цвета Nuxt UI заданы здесь, а не плагином на лету: CSP запрещает встроенные стили.
+   Оттенки подобраны под контраст текста на белом и на светлых плашках. Тема только светлая. */
+:root {
+  color-scheme: light;
+  --ui-primary: var(--color-blue-700);
+  --ui-secondary: var(--color-blue-700);
+  --ui-success: var(--color-green-800);
+  --ui-info: var(--color-blue-800);
+  --ui-warning: var(--color-amber-800);
+  --ui-error: var(--color-red-700);
+  --ui-color-neutral-50: var(--color-slate-50);
+  --ui-color-neutral-100: var(--color-slate-100);
+  --ui-color-neutral-200: var(--color-slate-200);
+  --ui-color-neutral-300: var(--color-slate-300);
+  --ui-color-neutral-400: var(--color-slate-500);
+  --ui-color-neutral-500: var(--color-slate-600);
+  --ui-color-neutral-600: var(--color-slate-600);
+  --ui-color-neutral-700: var(--color-slate-700);
+  --ui-color-neutral-800: var(--color-slate-800);
+  --ui-color-neutral-900: var(--color-slate-900);
+  --ui-color-neutral-950: var(--color-slate-950);
+}
+
+body {
+  background: var(--color-slate-100);
+}

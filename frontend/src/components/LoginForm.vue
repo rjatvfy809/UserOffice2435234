@@ -1,7 +1,11 @@
 <script setup lang="ts">
+import UButton from '@nuxt/ui/components/Button.vue'
+import UFormField from '@nuxt/ui/components/FormField.vue'
+import UInput from '@nuxt/ui/components/Input.vue'
 import { ref } from 'vue'
 
-import { api, ApiError, type User } from '../api'
+import { api, type User } from '../api'
+import { loginErrorMessage } from '../messages'
 
 const emit = defineEmits<{ 'logged-in': [user: User] }>()
 
@@ -10,19 +14,13 @@ const password = ref('')
 const error = ref('')
 const busy = ref(false)
 
-function message(e: unknown): string {
-  if (e instanceof ApiError && e.status === 401) return 'Неверный логин или пароль'
-  if (e instanceof ApiError && e.status === 429) return 'Слишком много попыток, попробуйте позже'
-  return 'Не удалось войти, попробуйте ещё раз'
-}
-
 async function submit() {
   busy.value = true
   error.value = ''
   try {
     emit('logged-in', await api.login(login.value, password.value))
   } catch (e) {
-    error.value = message(e)
+    error.value = loginErrorMessage(e)
   } finally {
     busy.value = false
   }
@@ -31,62 +29,47 @@ async function submit() {
 
 <template>
   <form
-    class="login-form"
+    class="space-y-4"
     @submit.prevent="submit"
   >
-    <label for="login">Логин</label>
-    <input
-      id="login"
-      v-model="login"
-      name="login"
-      autocomplete="username"
-      maxlength="64"
-      required
-    >
-    <label for="password">Пароль</label>
-    <input
-      id="password"
-      v-model="password"
-      name="password"
-      type="password"
-      autocomplete="current-password"
-      required
-    >
-    <button
-      type="submit"
-      :disabled="busy"
-    >
-      Войти
-    </button>
+    <UFormField label="Логин">
+      <UInput
+        v-model="login"
+        name="login"
+        autocomplete="username"
+        :maxlength="64"
+        required
+        size="xl"
+        :ui="{ base: 'min-h-11' }"
+        class="w-full"
+      />
+    </UFormField>
+    <UFormField label="Пароль">
+      <UInput
+        v-model="password"
+        name="password"
+        type="password"
+        autocomplete="current-password"
+        required
+        size="xl"
+        :ui="{ base: 'min-h-11' }"
+        class="w-full"
+      />
+    </UFormField>
     <p
       v-if="error"
-      class="error"
+      class="text-sm text-error"
       role="alert"
     >
       {{ error }}
     </p>
+    <UButton
+      type="submit"
+      :disabled="busy"
+      block
+      class="min-h-11"
+    >
+      Войти
+    </UButton>
   </form>
 </template>
-
-<style scoped>
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-width: 20rem;
-}
-
-input,
-button {
-  padding: 0.5rem;
-  font: inherit;
-}
-
-button {
-  margin-top: 0.5rem;
-}
-
-.error {
-  color: #b00020;
-}
-</style>

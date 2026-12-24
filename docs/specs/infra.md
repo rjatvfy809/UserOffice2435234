@@ -14,6 +14,8 @@ nginx отдаёт собранный фронтенд и проксирует `
 - `postgres/Dockerfile`, `redis/Dockerfile` — официальные образы плюс `apk upgrade`; в Postgres утилита `gosu` заменена на `su-exec` (лежит в `/usr/bin/gosu`)
 - `nginx/Dockerfile` — сборка фронтенда и образ nginx; контекст сборки — корень репозитория
 - `nginx/default.conf` — прокси `/api/`, кеш `/assets/`, запасной маршрут на `index.html`
+- `nginx/security-headers.conf` — защитные заголовки (CSP, `nosniff`, `DENY` и другие), в образе
+  `/etc/nginx/snippets/`
 - `.env.example` — образец окружения; `.env` в git не попадает
 - `data/postgres`, `data/redis` — данные сервисов на хосте
 - `data/dozzle/users.yml` — пользователи страницы логов (только хеши паролей)
@@ -33,6 +35,9 @@ nginx отдаёт собранный фронтенд и проксирует `
 - В существующий `.env` нужно дописать и переменные логов: `LOG_LEVEL`, `LOG_MAX_SIZE`, `LOG_MAX_FILES`,
   `LOGS_BIND_ADDR`, `LOGS_PORT`, а также `DEMO_ORDER_FILE`, `INVOICE_DIR`,
   `DEMO_LOGIN_ENABLED`, `DEMO_LOGIN_MAX_PER_WINDOW` (значения-образцы — в `.env.example`)
+- Все ответы nginx несут заголовки из `security-headers.conf` (`always`, и на ошибках), версия
+  nginx скрыта (`server_tokens off`). HSTS нет до появления HTTPS. `/api/docs` через nginx из-за CSP
+  не работает (Swagger грузит скрипты с CDN); открывать напрямую у `api` (надстройка разработки)
 - `api` запускается с `--no-server-header` (в `docker-compose.yml`; в надстройке разработки — нет)
 - Пользователь создаётся командой `docker compose exec api python -m app.cli create-user <login>`
 
@@ -75,6 +80,8 @@ nginx отдаёт собранный фронтенд и проксирует `
 
 ## Инварианты
 
+- `add_header` в `location` отменяет заголовки уровня `server`: в таком `location` нужен свой
+  `include` файла заголовков.
 - В compose нет значений: только `${VAR:?...}`. Отсутствие переменной останавливает запуск с ошибкой.
 - Новая переменная добавляется одновременно в `.env.example`, compose и `backend/app/config.py`.
 - Postgres и Redis наружу не публикуются в основном файле.
