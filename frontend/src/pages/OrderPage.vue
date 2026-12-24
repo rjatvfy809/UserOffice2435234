@@ -12,8 +12,8 @@ import PayerCard from '../components/PayerCard.vue'
 import ProcessingSteps from '../components/ProcessingSteps.vue'
 import StatusHero from '../components/StatusHero.vue'
 import TotalCard from '../components/TotalCard.vue'
+import { APP_TITLE } from '../messages'
 import { parseState, type DemoState } from '../query'
-import { APP_TITLE } from '../router'
 import { session } from '../session'
 
 const route = useRoute()

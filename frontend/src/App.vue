@@ -6,7 +6,8 @@ import { RouterView, useRouter } from 'vue-router'
 
 import { api } from './api'
 import LoadError from './components/LoadError.vue'
-import { APP_TITLE, isPageChange } from './router'
+import { APP_TITLE } from './messages'
+import { isPageChange } from './router'
 import { session } from './session'
 
 const router = useRouter()

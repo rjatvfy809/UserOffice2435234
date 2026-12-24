@@ -1,6 +1,8 @@
 // Тексты ошибок строятся только по коду ответа: текст сервера не показывается.
 import { ApiError } from './api'
 
+export const APP_TITLE = 'Кабинет покупателя'
+
 export function loginErrorMessage(e: unknown): string {
   if (e instanceof ApiError && e.status === 401) return 'Неверный логин или пароль.'
   if (e instanceof ApiError && e.status === 429) return 'Слишком много попыток, попробуйте позже.'

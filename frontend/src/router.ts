@@ -6,15 +6,13 @@ import {
 } from 'vue-router'
 
 import { api, ApiError } from './api'
-import { demoErrorMessage } from './messages'
+import { APP_TITLE, demoErrorMessage } from './messages'
 import HomePage from './pages/HomePage.vue'
 import LoginPage from './pages/LoginPage.vue'
 import NotFoundPage from './pages/NotFoundPage.vue'
 import OrderPage from './pages/OrderPage.vue'
 import { parseDemo } from './query'
 import { session } from './session'
-
-export const APP_TITLE = 'Кабинет покупателя'
 
 type Place = { name?: unknown; path: string }
 
