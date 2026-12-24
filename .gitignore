@@ -18,7 +18,18 @@ __pycache__/
 node_modules/
 dist/
 
+# Среда агентов: только локально
+/.claude/
+/.github/
+/.mcp/
+.mcp.json
+.cursorrules
+AGENTS.md
+CLAUDE.md
+/docs/agents-routing.json
+/docs/mcp-setup.md
+/docs/specs/harness.md
+
 # Состояние агентов
 plan.md
 /logs/
-.claude/settings.local.json

@@ -2,7 +2,7 @@
 
 - Статус: предложено | принято | заменено ADR-NNN
 - Дата: ГГГГ-ММ-ДД
-- Подсистемы: <ключи из docs/agents-routing.json>
+- Подсистемы: <backend-api | database | frontend | infra>
 
 ## Контекст
 

@@ -15,6 +15,7 @@ from app.api import auth, health, orders
 from app.config import get_settings
 from app.logs import request_id_var, setup_logging
 
+NO_STORE_PREFIXES = ("/api/orders/", "/api/auth/")
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 HEALTH_PATH = "/api/health/live"
@@ -78,7 +79,7 @@ class RequestLogMiddleware:
 
 
 class NoStoreMiddleware:
-    """`Cache-Control: no-store` на все ответы о заявках, включая 401, 404 и 422.
+    """`Cache-Control: no-store` на все ответы о заявках и о входе, включая 401, 403, 422 и 429.
 
     На 500 от необработанного исключения не действует: его отправляет внешний слой Starlette.
     """
@@ -88,7 +89,7 @@ class NoStoreMiddleware:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if scope["type"] != "http" or not (path + "/").startswith("/api/orders/"):
+        if scope["type"] != "http" or not (path + "/").startswith(NO_STORE_PREFIXES):
             await self.app(scope, receive, send)
             return
 

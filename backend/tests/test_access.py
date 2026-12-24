@@ -139,3 +139,32 @@ def test_every_unsafe_method_is_checked(client: TestClient, method: str) -> None
 def test_get_with_foreign_origin(client: TestClient) -> None:
     resp = client.get("/api/auth/config", headers={"origin": "https://evil.example"})
     assert resp.status_code == 200
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "body", "headers", "code"),
+    [
+        ("GET", "/api/auth/config", None, {}, 200),
+        ("GET", "/api/auth/me", None, {}, 401),
+        ("POST", "/api/auth/login", {"login": "alice", "password": PASSWORD}, {}, 200),
+        ("POST", "/api/auth/login", {"login": "alice", "password": "wrong"}, {}, 401),
+        ("POST", "/api/auth/login", {}, {}, 422),
+        ("POST", "/api/auth/logout", None, {}, 204),
+        ("POST", "/api/auth/demo", None, {"origin": "https://evil.example"}, 403),
+    ],
+)
+def test_auth_no_store(
+    client: TestClient, method: str, path: str, body: dict | None, headers: dict, code: int
+) -> None:
+    resp = client.request(method, path, json=body, headers=headers)
+    assert resp.status_code == code
+    assert resp.headers["cache-control"] == "no-store"
+
+
+def test_auth_no_store_on_429(client: TestClient) -> None:
+    body = {"login": "alice", "password": "wrong"}
+    for _ in range(get_settings().login_max_attempts):
+        client.post("/api/auth/login", json=body)
+    resp = client.post("/api/auth/login", json=body)
+    assert resp.status_code == 429
+    assert resp.headers["cache-control"] == "no-store"

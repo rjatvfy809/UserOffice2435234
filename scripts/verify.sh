@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Единый гейт проверки. Обязателен перед завершением любой задачи (см. AGENTS.md).
+# Единый гейт проверки. Обязателен перед завершением любой задачи.
 #
 #   scripts/verify.sh            всё, что доступно в окружении
 #   scripts/verify.sh --quick    без тестов и проверки типов
@@ -59,6 +59,10 @@ skip() { # skip "название" "причина"
 }
 
 have() { command -v "$1" >/dev/null 2>&1; }
+# Заглушка pyenv есть в PATH и без установленного ruff, поэтому проверяется запуск.
+have_ruff() { ruff --version >/dev/null 2>&1; }
+# Среда агентов в git не входит. Нет ни одного её файла — это чистый клон, проверять нечего.
+has_agent_env() { [ -e AGENTS.md ] || [ -e .mcp ] || [ -e .claude ] || [ -e .mcp.json ]; }
 
 # ---------- проверки ----------
 
@@ -72,6 +76,8 @@ check_shell() {
 check_json() {
   local f rc=0
   for f in docs/agents-routing.json .mcp.json .claude/settings.json frontend/package.json frontend/tsconfig.json; do
+    # Файлы среды агентов в git не входят: в чистом клоне их нет.
+    case $f in docs/agents-routing.json | .mcp.json | .claude/*) has_agent_env || continue ;; esac
     [ -f "$f" ] || { echo "нет файла $f"; rc=1; continue; }
     python3 -m json.tool "$f" >/dev/null || { echo "невалидный JSON: $f"; rc=1; }
   done
@@ -121,7 +127,7 @@ check_protected() {
 }
 
 ruff_cmd() {
-  if have ruff; then (cd backend && ruff "$@")
+  if have_ruff; then (cd backend && ruff "$@")
   else (cd backend && uv run --frozen ruff "$@"); fi
 }
 
@@ -158,10 +164,14 @@ run "синтаксис shell-скриптов" check_shell
 run "валидность JSON" check_json
 run "синтаксис Python" check_python_syntax
 run "защищённые файлы" check_protected
-run "реестр и спецификации (MCP self-test)" python3 .mcp/context-server/server.py --self-test
+if has_agent_env; then
+  run "реестр и спецификации (MCP self-test)" python3 .mcp/context-server/server.py --self-test
+else
+  echo "  —     среда агентов в git не входит, её проверка не нужна"
+fi
 
 echo "Бэкенд"
-if have ruff || [ -d backend/.venv ]; then
+if have_ruff || [ -d backend/.venv ]; then
   run "ruff check" ruff_cmd check -q .
   run "ruff format --check" ruff_cmd format --check -q .
 else

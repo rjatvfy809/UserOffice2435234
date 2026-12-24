@@ -8,3 +8,5 @@ Dockerfile
 tests
 **/.env
 **/.env.*
+AGENTS.md
+CLAUDE.md
