@@ -24,6 +24,9 @@ x-backend: &backend
     LOGIN_WINDOW_SECONDS: ${LOGIN_WINDOW_SECONDS:?не задано, см. .env.example}
     LOG_LEVEL: ${LOG_LEVEL:?не задано, см. .env.example}
     DEMO_ORDER_FILE: ${DEMO_ORDER_FILE:?не задано, см. .env.example}
+    INVOICE_DIR: ${INVOICE_DIR:?не задано, см. .env.example}
+    DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:?не задано, см. .env.example}
+    DEMO_LOGIN_MAX_PER_WINDOW: ${DEMO_LOGIN_MAX_PER_WINDOW:?не задано, см. .env.example}
   restart: unless-stopped
 
 services:
@@ -78,7 +81,7 @@ services:
     <<: *backend
     # Заголовкам X-Forwarded-* доверяем от любого адреса: api не опубликован наружу, к нему ходит
     # только nginx, а nginx заголовок X-Forwarded-For перезаписывает (см. nginx/default.conf).
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log", "--no-server-header"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }

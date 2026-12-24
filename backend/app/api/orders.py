@@ -1,15 +1,19 @@
-"""Заявки покупателя: только чтение своих заявок."""
+"""Заявки покупателя: только чтение своих заявок и скачивание счёта."""
 
+import re
 from datetime import datetime
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.api.auth import current_user
+from app.config import get_settings
 from app.db import get_session
 from app.models import Order, User
 from app.orders import (
@@ -213,17 +217,19 @@ async def list_orders(
     return result
 
 
-@router.get("/{number}")
-async def get_order(
-    number: str,
-    state: str | None = None,
-    user: User = Depends(current_user),
-    session: AsyncSession = Depends(get_session),
-) -> OrderOut:
+def _not_found() -> HTTPException:
+    """Один ответ на все случаи: по телу не отличить чужую заявку от отсутствующего счёта."""
+    return HTTPException(status.HTTP_404_NOT_FOUND, "Заявка не найдена")
+
+
+async def _load_order(
+    number: str, state: str | None, user: User, session: AsyncSession
+) -> OrderData:
+    """Своя заявка с учётом демонстрационного состояния; иначе 404 или 422."""
     # Нулевой байт Postgres в строках не принимает.
     order = None if "\x00" in number else await find_order_by_number(session, number)
     if order is None or order.owner_id != user.id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Заявка не найдена")
+        raise _not_found()
     data = _order_data(order)
     if state is not None and user.login == DEMO_LOGIN:
         try:
@@ -232,4 +238,54 @@ async def get_order(
             raise RequestValidationError(
                 [{"type": "value_error", "loc": ("query", "state"), "msg": str(error)}]
             ) from error
-    return _order_out(data)
+    return data
+
+
+def _invoice_path(filename: str) -> Path | None:
+    """Файл счёта внутри INVOICE_DIR. Имя с путём, выход из каталога или нет файла — None."""
+    if filename != Path(filename).name or "\x00" in filename:
+        return None
+    # В каталоге могут лежать и другие файлы: отдаём только PDF.
+    if not filename.lower().endswith(".pdf"):
+        return None
+    directory = Path(get_settings().invoice_dir).resolve()
+    # resolve раскрывает и символические ссылки: ссылка наружу не пройдёт проверку.
+    path = (directory / filename).resolve()
+    return path if path.parent == directory and path.is_file() else None
+
+
+def _download_name(invoice_number: str) -> str:
+    return f"schet-{re.sub(r'[^A-Za-z0-9_-]', '_', invoice_number)[:64]}.pdf"
+
+
+@router.get("/{number}")
+async def get_order(
+    number: str,
+    state: str | None = None,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> OrderOut:
+    return _order_out(await _load_order(number, state, user, session))
+
+
+@router.get(
+    "/{number}/invoice",
+    response_class=FileResponse,
+    responses={200: {"content": {"application/pdf": {}}}},
+)
+async def get_invoice(
+    number: str,
+    state: str | None = None,
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session),
+) -> FileResponse:
+    invoice = (await _load_order(number, state, user, session)).invoice
+    path = _invoice_path(invoice.filename) if invoice and invoice.filename else None
+    if invoice is None or path is None:
+        raise _not_found()
+    return FileResponse(
+        path,
+        media_type="application/pdf",
+        filename=_download_name(invoice.number),
+        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"},
+    )

@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     login_window_seconds: int = 900
     log_level: str = "INFO"
     demo_order_file: str = str(Path(__file__).parent / "demo_data" / "order.json")
+    # Каталог файлов счетов: вне статики nginx, отдаются только через API с проверкой прав.
+    invoice_dir: str = str(Path(__file__).parent / "demo_data")
+    # Вход без пароля под демо-покупателем (docs/adr/005-demo-access.md).
+    demo_login_enabled: bool = False
+    demo_login_max_per_window: int = 30
 
 
 @lru_cache

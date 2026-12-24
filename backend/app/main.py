@@ -18,6 +18,8 @@ from app.logs import request_id_var, setup_logging
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 
 HEALTH_PATH = "/api/health/live"
+UNSAFE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
+DEFAULT_PORTS = {"http": ":80", "https": ":443"}
 
 logger = logging.getLogger(__name__)
 access_logger = logging.getLogger("app.access")
@@ -98,6 +100,46 @@ class NoStoreMiddleware:
         await self.app(scope, receive, send_no_store)
 
 
+def _origin(value: str) -> str:
+    """Origin в сравнимом виде: нижний регистр, без порта по умолчанию."""
+    value = value.strip().lower()
+    scheme = value.partition("://")[0]
+    return value.removesuffix(DEFAULT_PORTS.get(scheme, ""))
+
+
+class OriginCheckMiddleware:
+    """403 на изменяющий запрос к /api/* с чужим `Origin`.
+
+    Свой адрес — схема (X-Forwarded-Proto или схема запроса) и Host. Запрос без Origin
+    пропускается: его присылают не браузеры.
+    """
+
+    def __init__(self, app: ASGIApp, allowed: list[str]) -> None:
+        self.app = app
+        self.allowed = {_origin(item) for item in allowed}
+
+    def _is_foreign(self, scope: Scope) -> bool:
+        headers = Headers(scope=scope)
+        origin = headers.get("origin")
+        if origin is None:
+            return False
+        proto = headers.get("x-forwarded-proto", "").split(",")[0].strip() or scope["scheme"]
+        own = _origin(f"{proto}://{headers.get('host', '')}")
+        return _origin(origin) != own and _origin(origin) not in self.allowed
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (
+            scope["type"] == "http"
+            and scope["method"] in UNSAFE_METHODS
+            and scope["path"].startswith("/api/")
+            and self._is_foreign(scope)
+        ):
+            response = JSONResponse({"detail": "Запрос с чужого адреса отклонён"}, status_code=403)
+            await response(scope, receive, send)
+            return
+        await self.app(scope, receive, send)
+
+
 def _printable(value: object) -> object:
     """Заменяет одиночные суррогаты: JSON их принимает, а в UTF-8 ответа они не кодируются."""
     if isinstance(value, str):
@@ -122,6 +164,8 @@ def create_app() -> FastAPI:
     setup_logging("api")
     settings = get_settings()
     app = FastAPI(title="user_office API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    # Самый внутренний слой: отказ получает те же заголовки и строку в логе, что и прочие ответы.
+    app.add_middleware(OriginCheckMiddleware, allowed=settings.cors_origins)
     app.add_middleware(NoStoreMiddleware)
     app.add_middleware(
         CORSMiddleware,

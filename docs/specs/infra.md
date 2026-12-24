@@ -31,7 +31,9 @@ nginx отдаёт собранный фронтенд и проксирует `
 - Полный список переменных — `.env.example`; настройки входа (`SESSION_TTL_SECONDS`,
   `SESSION_COOKIE_SECURE`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS`) обязательны и в существующем `.env`
 - В существующий `.env` нужно дописать и переменные логов: `LOG_LEVEL`, `LOG_MAX_SIZE`, `LOG_MAX_FILES`,
-  `LOGS_BIND_ADDR`, `LOGS_PORT`, а также `DEMO_ORDER_FILE` (значения-образцы — в `.env.example`)
+  `LOGS_BIND_ADDR`, `LOGS_PORT`, а также `DEMO_ORDER_FILE`, `INVOICE_DIR`,
+  `DEMO_LOGIN_ENABLED`, `DEMO_LOGIN_MAX_PER_WINDOW` (значения-образцы — в `.env.example`)
+- `api` запускается с `--no-server-header` (в `docker-compose.yml`; в надстройке разработки — нет)
 - Пользователь создаётся командой `docker compose exec api python -m app.cli create-user <login>`
 
 ### Логи
@@ -103,7 +105,10 @@ nginx отдаёт собранный фронтенд и проксирует `
   `redis:8-alpine`, `nginx:1.30-alpine` не закреплены по дайджесту.
 - Папки `./data/*` создаёт Docker от root; владельцем содержимого становятся пользователи контейнеров.
 - HTTPS нет: nginx слушает только порт 80, пароль и cookie идут открытым текстом. За HTTPS нужно
-  `SESSION_COOKIE_SECURE=true`. За внешним прокси с HTTPS в `nginx/default.conf` нужны
+  `SESSION_COOKIE_SECURE=true`. nginx передаёт бэкенду `Host $http_host` (с портом) и
+  `X-Forwarded-Proto $scheme`: по ним бэкенд узнаёт свой `Origin`. За внешним прокси с HTTPS nginx
+  должен передавать исходную схему (только от доверенного прокси) либо внешний `https`-адрес должен
+  быть в `CORS_ORIGINS`, иначе все изменяющие запросы, включая вход, получат 403. Там же нужны
   `set_real_ip_from <адрес прокси>` и `real_ip_header`, иначе все клиенты получат один адрес и
   ограничение попыток входа превратится в блокировку логина для всех.
 - Проверка `api` смотрит только живость процесса; недоступность Postgres или Redis видна в

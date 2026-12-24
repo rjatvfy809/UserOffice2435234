@@ -14,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from app.config import get_settings
 from app.db import get_session
 from app.models import User
+from app.orders import DEMO_LOGIN
 from app.redis import get_redis
 from app.security import hash_password, password_too_long, verify_password
 from app.sessions import create_session, delete_session, get_session_user_id
@@ -42,6 +43,10 @@ class LoginIn(BaseModel):
 class UserOut(BaseModel):
     id: int
     login: str
+
+
+class AuthConfigOut(BaseModel):
+    demo_login_enabled: bool
 
 
 async def find_user_by_login(session: AsyncSession, login: str) -> User | None:
@@ -116,6 +121,14 @@ async def login(
         raise _unauthorized("Неверный логин или пароль")
 
     await redis.delete(key)
+    return await _start_session(response, redis, user, old_token)
+
+
+async def _start_session(
+    response: Response, redis: Redis, user: User, old_token: str | None
+) -> UserOut:
+    """Общая часть обоих способов входа: сессия, cookie и ответ."""
+    settings = get_settings()
     # Повторный вход: прежняя сессия из cookie не должна остаться действующей.
     if old_token:
         await delete_session(redis, old_token)
@@ -131,6 +144,39 @@ async def login(
     )
     logger.info("login ok", extra={"user_id": user.id, "login": user.login})
     return UserOut(id=user.id, login=user.login)
+
+
+@router.get("/config")
+async def auth_config() -> AuthConfigOut:
+    return AuthConfigOut(demo_login_enabled=get_settings().demo_login_enabled)
+
+
+@router.post("/demo")
+async def demo_login(
+    request: Request,
+    response: Response,
+    old_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    redis: Redis = Depends(get_redis),
+    session: AsyncSession = Depends(get_session),
+) -> UserOut:
+    """Вход без пароля под демо-покупателем, если он включён настройкой."""
+    settings = get_settings()
+    if not settings.demo_login_enabled:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Not Found")
+    ip = request.client.host if request.client else "unknown"
+    key = f"demo_login_attempts:{hashlib.sha256(ip.encode()).hexdigest()}"
+    # Счётчик не сбрасывается успехом: каждый демо-вход создаёт новую сессию в Redis.
+    if (
+        await _count_attempt(redis, key, settings.login_window_seconds)
+        > settings.demo_login_max_per_window
+    ):
+        logger.warning("login blocked", extra={"login": DEMO_LOGIN, "reason": "too_many_attempts"})
+        raise HTTPException(status.HTTP_429_TOO_MANY_REQUESTS, "Слишком много попыток входа")
+    user = await find_user_by_login(session, DEMO_LOGIN)
+    if user is None or not user.is_active:
+        logger.warning("login failed", extra={"login": DEMO_LOGIN, "reason": "no_demo_data"})
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "демо-данные не загружены")
+    return await _start_session(response, redis, user, old_token)
 
 
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)

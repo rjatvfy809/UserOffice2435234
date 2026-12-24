@@ -14,7 +14,8 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 - `backend/app/api/auth.py` — вход, выход, зависимость `current_user`
 - `backend/app/sessions.py` — серверные сессии в Redis
 - `backend/app/security.py` — хеширование паролей (bcrypt)
-- `backend/app/api/orders.py` — чтение заявок покупателя
+- `backend/app/api/orders.py` — чтение заявок покупателя и скачивание счёта
+- `backend/app/demo_data/invoice-demo.pdf` — учебный счёт (копия `materials/invoice-demo.pdf`)
 - `backend/app/orders.py` — данные заявки, названия статусов, демонстрационные состояния (без БД и FastAPI)
 - `backend/app/demo_data/order.json` — учебная заявка (копия `materials/order.json`)
 - `backend/app/redis.py` — `get_redis()`, общий асинхронный клиент Redis
@@ -33,6 +34,11 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   прошло проверку; 429 — превышен лимит попыток
 - `POST /api/auth/logout` → 204, удаляет сессию и cookie; без сессии тоже 204
 - `GET /api/auth/me` → `{"id", "login"}` или 401
+- `GET /api/auth/config` (без входа) → `{"demo_login_enabled": bool}`
+- `POST /api/auth/demo` (без тела и пароля) → сессия пользователя `demo`: те же cookie и ответ, что у
+  `login` (`docs/adr/005-demo-access.md`). 404 — выключено (`DEMO_LOGIN_ENABLED`); 429 — больше
+  `DEMO_LOGIN_MAX_PER_WINDOW` входов с одного IP за `LOGIN_WINDOW_SECONDS` (успех счётчик не
+  сбрасывает); 503 «демо-данные не загружены» — пользователя `demo` нет или он неактивен
 - `GET /api/orders` → 200, список своих заявок, новые первыми: `[{"number", "created_at",
   "currency", "processing": {"code", "title"}, "payment": {"code", "title"}, "processed_count",
   "total_count", "total_kopecks", "total_is_final"}]`
@@ -44,6 +50,19 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   "shipping_eta", "status", "status_title", "question"}], "processed_count", "total_count",
   "total_kopecks", "total_is_final", "invoice": {"number", "filename", "available"} | null}`.
   Чужая или несуществующая заявка — 404 с одним и тем же телом. Адреса счёта в ответе нет.
+- `GET /api/orders/{number}/invoice[?state=]` → 200 PDF владельцу заявки: `Content-Type:
+  application/pdf`, `Content-Disposition: attachment; filename="schet-<номер счёта>.pdf"` (в номере
+  всё, кроме `A-Za-z0-9_-`, заменяется на `_`), `Cache-Control: no-store`, `X-Content-Type-Options:
+  nosniff`. Файл — `INVOICE_DIR/<Order.invoice_filename>`; имя с путём и ссылка наружу каталога не
+  принимаются. 404 с тем же телом, что у заявки: чужая или несуществующая заявка, счёта нет, файла
+  нет, состояние без счёта (`received`, `matching`). `state` — по тем же правилам, что у заявки
+- `Origin`: на `POST`, `PUT`, `PATCH`, `DELETE` к `/api/*` чужой `Origin` → 403 `{"detail"}`. Свой —
+  схема (`X-Forwarded-Proto`, иначе схема запроса) плюс `Host`, либо адрес из `CORS_ORIGINS`
+  (порт по умолчанию не различается). Запрос без `Origin` пропускается: браузер ставит его на все
+  изменяющие запросы с другого сайта, а без него приходят curl, тесты и старые клиенты, которым
+  нечего подделывать чужой cookie (от старых браузеров остаётся `SameSite=Lax`). Прокси обязан
+  передавать `Host` с портом (в nginx — `$http_host`). Vite подменяет `Host` на `localhost:8000`, поэтому в разработке
+  работает только адрес из `CORS_ORIGINS` (`http://localhost:5173`; `127.0.0.1:5173` — 403)
 - Деньги — целые копейки. Позиция без цены отдаёт `null`. `total_kopecks` — сумма оценённых
   позиций (`null`, если не оценена ни одна); `total_is_final` — все позиции оценены;
   `processed_count` — позиции в статусе `matched`
@@ -60,7 +79,8 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   файла; существующих пользователя и заявку не меняет. Заявка с тем же номером у другого
   пользователя — ошибка
 - Ключи Redis: `session:<sha256 токена>` → id пользователя (TTL сессии),
-  `login_attempts:<sha256 IP и логина>` → число попыток (TTL окна)
+  `login_attempts:<sha256 IP и логина>` → число попыток (TTL окна),
+  `demo_login_attempts:<sha256 IP>` → число демо-входов (TTL окна)
 - 422 любого маршрута — `{"detail": [{"type", "loc", "msg"}]}`, без `input` и `ctx`
 - Повторный вход с действующей cookie удаляет прежнюю сессию
 - Заголовок `X-Request-ID`: принимается, если подходит под `^[A-Za-z0-9_-]{1,64}$`, иначе создаётся
@@ -77,12 +97,14 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 - Переменные окружения: `APP_ENV`, `DATABASE_URL`, `REDIS_URL`,
   `CORS_ORIGINS` (список в формате JSON), `SESSION_TTL_SECONDS` (604800),
   `SESSION_COOKIE_SECURE` (false; за HTTPS — true), `LOGIN_MAX_ATTEMPTS` (5), `LOGIN_WINDOW_SECONDS` (900),
-  `LOG_LEVEL` (INFO), `DEMO_ORDER_FILE` (`app/demo_data/order.json`)
+  `LOG_LEVEL` (INFO), `DEMO_ORDER_FILE` (`app/demo_data/order.json`),
+  `INVOICE_DIR` (`app/demo_data`), `DEMO_LOGIN_ENABLED` (false; в `.env.example` — true),
+  `DEMO_LOGIN_MAX_PER_WINDOW` (30)
 
 ## Инварианты
 
-- Все маршруты, кроме `/api/health/*` и `/api/auth/login` (а также `logout`, безвредного без
-  сессии, и документации OpenAPI), требуют входа: новый роутер получает зависимость `current_user`.
+- Все маршруты, кроме `/api/health/*` и `/api/auth/login`, `/api/auth/demo`,
+  `/api/auth/config` (а также `logout`, безвредного без сессии, и документации OpenAPI), требуют входа: новый роутер получает зависимость `current_user`.
 - Пароли и токены сессий не пишутся в логи; в Redis лежит только хеш токена, в базе — хеш пароля.
 - Пароль длиннее 72 байт отклоняется, а не обрезается.
 - Логи пишутся только через `logging`, формат задаёт `app/logs.py`, `print` для логов не
@@ -99,9 +121,9 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 
 ## Известные ограничения
 
-- CSRF-токена нет: защита только cookie с `SameSite=Lax`.
-- `invoice.available` означает только, что счёт выставлен и имя файла известно: скачивания счёта
-  пока нет. Типов заявок в `frontend/src/api.ts` тоже пока нет.
+- CSRF-токена нет: защита — cookie с `SameSite=Lax` и проверка `Origin`.
+- `invoice.available` означает только, что счёт выставлен и имя файла известно; наличие файла на
+  диске проверяется при скачивании. Типов заявок в `frontend/src/api.ts` пока нет.
 - `seed-demo` не проверяет пароль уже существующего пользователя `demo`: если его создали
   командой `create-user`, вход по паролю останется.
 - Регистрации и смены пароля нет; отключить пользователя можно только правкой `is_active` в базе.
@@ -110,7 +132,7 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   uvicorn доверяет заголовку от любого адреса, поэтому `api` нельзя публиковать наружу в обход nginx.
   На запущенных контейнерах проверено только, что лимит срабатывает (429); что адрес клиента
   определяется верно, не проверялось.
-- Ограничения частоты запросов, кроме неудачных входов, нет. Перебор разных логинов с одного адреса
+- Ограничения частоты запросов, кроме неудачных и демо-входов, нет. Перебор разных логинов с одного адреса
   не ограничен.
 
 ## Уточнить у человека
