@@ -23,6 +23,7 @@ x-backend: &backend
     LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:?не задано, см. .env.example}
     LOGIN_WINDOW_SECONDS: ${LOGIN_WINDOW_SECONDS:?не задано, см. .env.example}
     LOG_LEVEL: ${LOG_LEVEL:?не задано, см. .env.example}
+    DEMO_ORDER_FILE: ${DEMO_ORDER_FILE:?не задано, см. .env.example}
   restart: unless-stopped
 
 services:

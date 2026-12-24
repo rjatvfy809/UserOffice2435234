@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api import auth, health
+from app.api import auth, health, orders
 from app.config import get_settings
 from app.logs import request_id_var, setup_logging
 
@@ -75,6 +75,29 @@ class RequestLogMiddleware:
             request_id_var.reset(token)
 
 
+class NoStoreMiddleware:
+    """`Cache-Control: no-store` на все ответы о заявках, включая 401, 404 и 422.
+
+    На 500 от необработанного исключения не действует: его отправляет внешний слой Starlette.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        path = scope.get("path", "")
+        if scope["type"] != "http" or not (path + "/").startswith("/api/orders/"):
+            await self.app(scope, receive, send)
+            return
+
+        async def send_no_store(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                MutableHeaders(scope=message)["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, send_no_store)
+
+
 def _printable(value: object) -> object:
     """Заменяет одиночные суррогаты: JSON их принимает, а в UTF-8 ответа они не кодируются."""
     if isinstance(value, str):
@@ -99,6 +122,7 @@ def create_app() -> FastAPI:
     setup_logging("api")
     settings = get_settings()
     app = FastAPI(title="user_office API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app.add_middleware(NoStoreMiddleware)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -111,6 +135,7 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix="/api")
     api.include_router(health.router)
     api.include_router(auth.router)
+    api.include_router(orders.router)
     app.include_router(api)
     return app
 

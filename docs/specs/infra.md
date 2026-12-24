@@ -31,7 +31,7 @@ nginx отдаёт собранный фронтенд и проксирует `
 - Полный список переменных — `.env.example`; настройки входа (`SESSION_TTL_SECONDS`,
   `SESSION_COOKIE_SECURE`, `LOGIN_MAX_ATTEMPTS`, `LOGIN_WINDOW_SECONDS`) обязательны и в существующем `.env`
 - В существующий `.env` нужно дописать и переменные логов: `LOG_LEVEL`, `LOG_MAX_SIZE`, `LOG_MAX_FILES`,
-  `LOGS_BIND_ADDR`, `LOGS_PORT` (значения-образцы — в `.env.example`)
+  `LOGS_BIND_ADDR`, `LOGS_PORT`, а также `DEMO_ORDER_FILE` (значения-образцы — в `.env.example`)
 - Пользователь создаётся командой `docker compose exec api python -m app.cli create-user <login>`
 
 ### Логи

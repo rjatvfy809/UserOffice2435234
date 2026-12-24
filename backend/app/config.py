@@ -1,6 +1,7 @@
 """Настройки приложения. Единственное место, где читается окружение."""
 
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -18,6 +19,7 @@ class Settings(BaseSettings):
     login_max_attempts: int = 5
     login_window_seconds: int = 900
     log_level: str = "INFO"
+    demo_order_file: str = str(Path(__file__).parent / "demo_data" / "order.json")
 
 
 @lru_cache

@@ -14,8 +14,12 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 - `backend/app/api/auth.py` — вход, выход, зависимость `current_user`
 - `backend/app/sessions.py` — серверные сессии в Redis
 - `backend/app/security.py` — хеширование паролей (bcrypt)
+- `backend/app/api/orders.py` — чтение заявок покупателя
+- `backend/app/orders.py` — данные заявки, названия статусов, демонстрационные состояния (без БД и FastAPI)
+- `backend/app/demo_data/order.json` — учебная заявка (копия `materials/order.json`)
 - `backend/app/redis.py` — `get_redis()`, общий асинхронный клиент Redis
 - `backend/app/cli.py` — команда администратора `python -m app.cli create-user <login>`
+  и загрузка учебных данных `python -m app.cli seed-demo [--file путь]`
 - `backend/tests/` — тесты pytest
 - `backend/pyproject.toml` — зависимости (uv), настройки ruff и pytest
 
@@ -29,6 +33,32 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   прошло проверку; 429 — превышен лимит попыток
 - `POST /api/auth/logout` → 204, удаляет сессию и cookie; без сессии тоже 204
 - `GET /api/auth/me` → `{"id", "login"}` или 401
+- `GET /api/orders` → 200, список своих заявок, новые первыми: `[{"number", "created_at",
+  "currency", "processing": {"code", "title"}, "payment": {"code", "title"}, "processed_count",
+  "total_count", "total_kopecks", "total_is_final"}]`
+- `GET /api/orders/{number}[?state=]` → 200 `{"number", "currency", "processing": {"code", "title",
+  "description", "customer_action" | null, "action_required", "steps": [{"code", "title", "state":
+  "done" | "current" | "upcoming"}]}, "payment": {"code", "title"}, "payer": {"name", "inn", "kpp",
+  "address", "email", "is_fictional", "note"}, "items": [{"position", "client_name",
+  "supplier_name", "supplier_sku", "quantity", "unit", "unit_price_kopecks", "line_total_kopecks",
+  "shipping_eta", "status", "status_title", "question"}], "processed_count", "total_count",
+  "total_kopecks", "total_is_final", "invoice": {"number", "filename", "available"} | null}`.
+  Чужая или несуществующая заявка — 404 с одним и тем же телом. Адреса счёта в ответе нет.
+- Деньги — целые копейки. Позиция без цены отдаёт `null`. `total_kopecks` — сумма оценённых
+  позиций (`null`, если не оценена ни одна); `total_is_final` — все позиции оценены;
+  `processed_count` — позиции в статусе `matched`
+- Коды обработки: `received`, `matching`, `needs_clarification`, `offer_ready`, `preparing`,
+  `shipped`, `cancelled`; оплаты: `not_invoiced`, `unpaid`, `paid`; позиции: `matched`, `pending`,
+  `needs_clarification`. В `steps` ровно один шаг `current`; `needs_clarification` занимает место
+  `offer_ready` (без счёта — `matching`), у отменённой заявки шаги — `received`, `cancelled`
+- `state` действует только для пользователя `demo` (у остальных игнорируется): `received`,
+  `matching`, `offer_ready`, `needs_clarification`, `preparing`, `shipped`; другое значение — 422.
+  Без параметра отдаются данные из базы. Состояния в базе ничего не меняют
+- Все ответы `/api/orders*`, включая 401, 404 и 422, идут с `Cache-Control: no-store`
+  (кроме 500 от необработанного исключения: его отправляет внешний слой Starlette)
+- `seed-demo` создаёт пользователя `demo` (активен, пароль — хеш случайной строки) и заявку из
+  файла; существующих пользователя и заявку не меняет. Заявка с тем же номером у другого
+  пользователя — ошибка
 - Ключи Redis: `session:<sha256 токена>` → id пользователя (TTL сессии),
   `login_attempts:<sha256 IP и логина>` → число попыток (TTL окна)
 - 422 любого маршрута — `{"detail": [{"type", "loc", "msg"}]}`, без `input` и `ctx`
@@ -47,7 +77,7 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 - Переменные окружения: `APP_ENV`, `DATABASE_URL`, `REDIS_URL`,
   `CORS_ORIGINS` (список в формате JSON), `SESSION_TTL_SECONDS` (604800),
   `SESSION_COOKIE_SECURE` (false; за HTTPS — true), `LOGIN_MAX_ATTEMPTS` (5), `LOGIN_WINDOW_SECONDS` (900),
-  `LOG_LEVEL` (INFO)
+  `LOG_LEVEL` (INFO), `DEMO_ORDER_FILE` (`app/demo_data/order.json`)
 
 ## Инварианты
 
@@ -70,6 +100,10 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 ## Известные ограничения
 
 - CSRF-токена нет: защита только cookie с `SameSite=Lax`.
+- `invoice.available` означает только, что счёт выставлен и имя файла известно: скачивания счёта
+  пока нет. Типов заявок в `frontend/src/api.ts` тоже пока нет.
+- `seed-demo` не проверяет пароль уже существующего пользователя `demo`: если его создали
+  командой `create-user`, вход по паролю останется.
 - Регистрации и смены пароля нет; отключить пользователя можно только правкой `is_active` в базе.
   Отдельной команды удаления всех сессий пользователя нет (неактивный не проходит `current_user`).
 - Адрес клиента для лимита попыток берётся из `X-Forwarded-For`, который nginx перезаписывает;

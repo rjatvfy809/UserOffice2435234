@@ -19,6 +19,17 @@
 - `app.models.User`, таблица `users`: `id` (PK), `login` (до 64 символов, уникальный индекс
   `ix_users_login`), `password_hash`, `is_active` (по умолчанию true), `created_at` (timestamptz, `now()`).
   Все поля NOT NULL
+- `app.models.Order`, таблица `orders`: `id` (PK), `number` (до 32, уникальный индекс
+  `ix_orders_number`), `owner_id` → `users.id` (индекс), `currency`, `payment_status`,
+  `processing_status`, `payer_name`, `payer_inn`, `payer_kpp`, `payer_address`, `payer_email`,
+  `payer_is_fictional`, `payer_note?`, `invoice_number?`, `invoice_filename?`, `created_at`.
+  Без `?` — NOT NULL
+- `app.models.OrderItem`, таблица `order_items`: `id` (PK), `order_id` → `orders.id` (ON DELETE
+  CASCADE), `position`, `client_name`, `supplier_name?`, `supplier_sku?`, `quantity`, `unit`,
+  `unit_price_kopecks?`, `line_total_kopecks?` (BigInteger, копейки), `shipping_eta?`, `status`.
+  Уникальность (`order_id`, `position`)
+- `0002` (`20261224_0002_create_orders.py`) создаёт `orders` и `order_items`, есть `downgrade`;
+  написана вручную, на живой базе не применялась
 - Первая миграция — `0001` (`20261223_0001_create_users.py`), написана вручную; применена на Postgres 18
   при запуске стека 23.12.2026
 - `app.db.get_session` — зависимость FastAPI, одна `AsyncSession` на запрос
@@ -37,7 +48,8 @@
 
 ## Известные ограничения
 
-- Одна сущность — пользователь; ролей и прав нет.
+- Сущности — пользователь, заявка, позиция заявки; ролей нет, доступ к заявке — по владельцу.
+- Допустимые значения статусов проверяет приложение, ограничений CHECK в базе нет.
 - Данные лежат в `./data/postgres` на хосте. Postgres 18 хранит их в подпапке с номером версии;
   переход на новую основную версию требует `pg_upgrade` или выгрузки и загрузки.
 - Резервного копирования нет.
