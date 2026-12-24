@@ -1,4 +1,4 @@
-# Контекст сборки — корень репозитория (см. infra/docker-compose.yml).
+# Контекст сборки — корень репозитория (см. infra/docker-compose.local.yml).
 FROM node:24-alpine AS build
 WORKDIR /src
 RUN npm install -g pnpm@12.30.1

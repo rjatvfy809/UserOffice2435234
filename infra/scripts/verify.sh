@@ -200,12 +200,12 @@ fi
 
 echo "Инфраструктура"
 if have docker && docker compose version >/dev/null 2>&1; then
-  run "docker compose config" docker compose --env-file infra/.env.example \
-    -f infra/docker-compose.yml config -q
+  run "docker compose config (local)" docker compose --env-file infra/.env.example \
+    -f infra/docker-compose.local.yml config -q
   run "docker compose config (dev)" docker compose --env-file infra/.env.example \
-    -f infra/docker-compose.yml -f infra/docker-compose.dev.yml config -q
-  run "docker compose config (prod)" docker compose --env-file infra/.env.example \
-    -f infra/docker-compose.prod.yml config -q
+    -f infra/docker-compose.local.yml -f infra/docker-compose.dev.yml config -q
+  run "docker compose config (Timeweb)" docker compose --env-file infra/.env.example \
+    -f infra/docker-compose.yml config -q
 else
   skip "docker compose config" "нет docker compose"
 fi

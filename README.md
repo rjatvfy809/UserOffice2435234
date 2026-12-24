@@ -160,14 +160,14 @@ cancelled — из любого статуса до shipped
 git clone https://github.com/rjatvfy809/UserOffice2435234.git user_office
 cd user_office
 cp infra/.env.example infra/.env
-docker compose -f infra/docker-compose.yml up --build
+docker compose -f infra/docker-compose.local.yml up --build
 ```
 
 Когда контейнеры поднимутся, в другом терминале из той же папки загрузите учебную заявку (без этого
 демо-вход ответит, что данные не загружены):
 
 ```bash
-docker compose -f infra/docker-compose.yml exec api python -m app.cli seed-demo
+docker compose -f infra/docker-compose.local.yml exec api python -m app.cli seed-demo
 ```
 
 Откройте <http://localhost:8080/?demo=1>. Значения из `infra/.env.example` — заглушки, годятся только для
@@ -180,13 +180,13 @@ docker compose -f infra/docker-compose.yml exec api python -m app.cli seed-demo
 ```bash
 mkdir -p data/dozzle
 read -rsp 'Пароль Dozzle: ' P && echo &&
-  docker compose -f infra/docker-compose.yml run --rm --no-deps -T dozzle generate admin --password "$P" > data/dozzle/users.yml
+  docker compose -f infra/docker-compose.local.yml run --rm --no-deps -T dozzle generate admin --password "$P" > data/dozzle/users.yml
 unset P
 ```
 
 Если стек уже запускался и появляется `Permission denied`, выполните
 `sudo chown -R "$(id -u):$(id -g)" data/dozzle`, создайте пользователя и перезапустите:
-`docker compose -f infra/docker-compose.yml restart dozzle`. Чтобы не запускать Dozzle вовсе: `docker compose -f infra/docker-compose.yml up --build nginx`.
+`docker compose -f infra/docker-compose.local.yml restart dozzle`. Чтобы не запускать Dozzle вовсе: `docker compose -f infra/docker-compose.local.yml up --build nginx`.
 
 ### Разработка без Docker
 
@@ -195,7 +195,7 @@ unset P
 
 ```bash
 cp infra/.env.example infra/.env
-docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d postgres redis
+docker compose -f infra/docker-compose.local.yml -f infra/docker-compose.dev.yml up -d postgres redis
 ```
 
 Бэкенд:
@@ -233,12 +233,12 @@ infra/scripts/verify.sh --audit    # уязвимости зависимосте
 ## Публикация на Timeweb Cloud App Platform
 
 Площадка сама собирает приложение из репозитория и завершает HTTPS. Для неё есть отдельный файл
-`infra/docker-compose.prod.yml`. Шаги составлены по документации площадки:
+`infra/docker-compose.yml`. Шаги составлены по документации площадки:
 
 1. Создайте приложение из репозитория GitHub, ветка `main`. Автодеплой по коммиту включён по
    умолчанию.
 2. Фреймворк — Docker Compose.
-3. «Расширенные настройки → Путь до директории проекта»: `/infra/docker-compose.prod.yml`.
+3. «Расширенные настройки → Путь до директории проекта»: `/infra`.
 4. Задайте переменные:
    - `POSTGRES_PASSWORD` — случайный, только латинские буквы и цифры (подставляется в адрес базы);
    - `PUBLIC_ORIGIN` — внешний адрес без слэша в конце, например `https://example.com`; с неверным

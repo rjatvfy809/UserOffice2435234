@@ -10,11 +10,11 @@ nginx отдаёт собранный фронтенд и проксирует `
 ## Ключевые пути
 
 Вся инфраструктура лежит в `infra/` (`docs/adr/008-infra-folder.md`). Команды compose запускаются из
-корня репозитория с `-f infra/docker-compose.yml`; имя проекта `user_office` задано в этом файле.
+корня репозитория с `-f infra/docker-compose.local.yml`; имя проекта `user_office` задано в этом файле.
 
-- `infra/docker-compose.yml` — основной состав сервисов
+- `infra/docker-compose.local.yml` — основной состав сервисов
 - `infra/docker-compose.dev.yml` — надстройка для разработки: порты на localhost, перезапуск API при правке
-- `infra/docker-compose.prod.yml` — самостоятельный состав для Timeweb Cloud App Platform (не надстройка)
+- `infra/docker-compose.yml` — самостоятельный состав для Timeweb Cloud App Platform (не надстройка)
 - `infra/backend/Dockerfile` — один образ для `api` и `migrate`
 - `infra/postgres/Dockerfile`, `infra/redis/Dockerfile` — официальные образы плюс `apk upgrade`; в Postgres утилита `gosu` заменена на `su-exec` (лежит в `/usr/bin/gosu`)
 - `infra/nginx/Dockerfile` — сборка фронтенда и образ nginx; контекст сборки — корень репозитория
@@ -49,8 +49,8 @@ nginx отдаёт собранный фронтенд и проксирует `
   nginx скрыта (`server_tokens off`). HSTS нет. `/api/docs`, `/api/redoc` и `/api/openapi.json`
   через nginx отвечают 404 (Swagger грузит скрипты с CDN и раскрывает схему API); открывать напрямую
   у `api` (надстройка разработки)
-- `api` запускается с `--no-server-header` (в `infra/docker-compose.yml`; в надстройке разработки — нет)
-- Пользователь создаётся командой `docker compose -f infra/docker-compose.yml exec api python -m app.cli create-user <login>`
+- `api` запускается с `--no-server-header` (в `infra/docker-compose.local.yml`; в надстройке разработки — нет)
+- Пользователь создаётся командой `docker compose -f infra/docker-compose.local.yml exec api python -m app.cli create-user <login>`
 - Начальных пользователей один раз на базу создаёт миграция `0003` из `INITIAL_USERS`
   (`docs/specs/database.md`); в `infra/.env` JSON берётся в одинарные кавычки
 
@@ -71,7 +71,7 @@ nginx отдаёт собранный фронтенд и проксирует `
   ```bash
   mkdir -p data/dozzle
   read -rsp 'Пароль Dozzle: ' P && echo &&
-    docker compose -f infra/docker-compose.yml run --rm --no-deps -T dozzle generate <login> --password "$P" > data/dozzle/users.yml
+    docker compose -f infra/docker-compose.local.yml run --rm --no-deps -T dozzle generate <login> --password "$P" > data/dozzle/users.yml
   unset P
   ```
 
@@ -85,7 +85,7 @@ nginx отдаёт собранный фронтенд и проксирует `
   sudo chown -R "$(id -u):$(id -g)" data/dozzle
   ```
 
-  Если стек уже запущен, после создания `users.yml` перезапустить Dozzle: `docker compose -f infra/docker-compose.yml restart dozzle`.
+  Если стек уже запущен, после создания `users.yml` перезапустить Dozzle: `docker compose -f infra/docker-compose.local.yml restart dozzle`.
 - **Риск.** Доступ к сокету Docker, даже примонтированному `:ro`, равен возможности читать логи и
   метаданные всех контейнеров хоста (фильтр проекта — настройка интерфейса, а не защита), а при
   взломе Dozzle — управлять Docker, то есть всем хостом. Страницу нельзя открывать в интернет;
@@ -93,7 +93,7 @@ nginx отдаёт собранный фронтенд и проксирует `
 
 ## Выкладка на Timeweb
 
-Состав `infra/docker-compose.prod.yml`: `nginx` (первым — на него площадка направляет домен; хост-порт
+Состав `infra/docker-compose.yml`: `nginx` (первым — на него площадка направляет домен; хост-порт
 `APP_PORT`, по умолчанию 8080), `postgres`, `redis`, `migrate` (миграции и `seed-demo`), `api`.
 Томов и Dozzle нет; каждый деплой начинается с пустых данных и сбрасывает сессии. HTTPS завершает
 прокси площадки. `SESSION_COOKIE_SECURE` по умолчанию `true`; `CORS_ORIGINS` строится из
@@ -104,7 +104,8 @@ nginx отдаёт собранный фронтенд и проксирует `
 1. Создать приложение из репозитория, выбрать ветку (автодеплой по коммиту в неё включён по
    умолчанию).
 2. Фреймворк — Docker Compose.
-3. «Расширенные настройки → Путь до директории проекта»: `/infra/docker-compose.prod.yml`.
+3. «Расширенные настройки → Путь до директории проекта»: `/infra`. Площадка берёт из папки файл
+   `docker-compose.yml`; имя файла, указанное в пути, 24.12.2026 не подействовало (ADR-008).
 4. Задать переменные `POSTGRES_PASSWORD` (случайный, только латинские буквы и цифры) и
    `PUBLIC_ORIGIN` (внешний адрес без слэша в конце, например `https://example.com`).
    Необязательная `INITIAL_USERS` — `{"ivanov":"пароль"}` (в панели без внешних кавычек). База
@@ -114,7 +115,7 @@ nginx отдаёт собранный фронтенд и проксирует `
 
 Деплой на площадке ещё не выполнялся, эти шаги составлены по её документации.
 Сборка с контекстом на уровень выше compose-файла (`..`, `../backend`) на площадке не проверена. Если
-площадка её отклонит, запасной путь — вернуть `docker-compose.prod.yml` в корень с контекстами
+площадка её отклонит, запасной путь — вернуть `docker-compose.yml` в корень с контекстами
 `./backend`, `./infra/postgres`, `./infra/redis` и `.` для nginx.
 
 ### Проверка работающего сайта
@@ -137,17 +138,17 @@ infra/scripts/check-site.sh <PUBLIC_ORIGIN> --demo-off   # демо-вход в�
 - `add_header` в `location` отменяет заголовки уровня `server`: в таком `location` нужен свой
   `include` файла заголовков.
 - В compose нет значений: только `${VAR:?...}`. Отсутствие переменной останавливает запуск с ошибкой.
-  Исключение — `infra/docker-compose.prod.yml`: несекретные значения заданы прямо (ADR-007).
+  Исключение — `infra/docker-compose.yml`: несекретные значения заданы прямо (ADR-007).
   Второе намеренное отступление — `INITIAL_USERS: ${INITIAL_USERS:-}` в обоих файлах: переменная
   необязательна, без неё запуск не останавливается. Её получает только `migrate`.
 - Новая переменная добавляется одновременно в `infra/.env.example`, compose и `backend/app/config.py`.
   Переменные, которые читает только compose, в `config.py` не добавляются.
-- Postgres и Redis наружу не публикуются ни в основном, ни в prod-файле.
+- Postgres и Redis наружу не публикуются ни в локальном файле, ни в файле для Timeweb.
 - Новый сервис получает `logging: *logging`.
 - Dockerfile ставят зависимости строго по лок-файлам (`uv sync --frozen`, `pnpm install --frozen-lockfile`).
 - Redis работает с `noeviction`: вытеснение ключей разлогинило бы пользователей и сбросило счётчики
   попыток входа.
-- Данные сервисов — только в `data/`, именованных томов нет; в prod-файле томов нет совсем.
+- Данные сервисов — только в `data/`, именованных томов нет; в файле для Timeweb томов нет совсем.
 - Контейнер бэкенда работает не от root (пользователь `app`, uid 1001).
 - Новый постоянный сервис добавляется сразу с `healthcheck`.
 - nginx перезаписывает `X-Forwarded-For` адресом клиента, а `api` доверяет заголовку от любого адреса

@@ -1,115 +1,30 @@
-# Запуск: cp infra/.env.example infra/.env && docker compose -f infra/docker-compose.yml up --build
-# Все значения берутся из окружения (infra/.env); без обязательной переменной запуск
-# остановится с ошибкой. Наружу опубликованы только nginx и страница логов (на LOGS_BIND_ADDR).
-# Данные Postgres и Redis лежат в data/ в корне репозитория (в git не попадает).
-
-# Имя проекта задано явно: без него compose назвал бы проект по папке (infra).
-name: user_office
-
-# Ротация логов Docker для всех сервисов.
-x-logging: &logging
-  driver: json-file
-  options:
-    max-size: ${LOG_MAX_SIZE:?не задано, см. infra/.env.example}
-    max-file: "${LOG_MAX_FILES:?не задано, см. infra/.env.example}"
-
-x-backend: &backend
-  build:
-    context: ../backend
-    dockerfile: ../infra/backend/Dockerfile
-  logging: *logging
-  environment: &backend-env
-    APP_ENV: ${APP_ENV:?не задано, см. infra/.env.example}
-    DATABASE_URL: ${DATABASE_URL:?не задано, см. infra/.env.example}
-    REDIS_URL: ${REDIS_URL:?не задано, см. infra/.env.example}
-    CORS_ORIGINS: ${CORS_ORIGINS:?не задано, см. infra/.env.example}
-    SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:?не задано, см. infra/.env.example}
-    SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:?не задано, см. infra/.env.example}
-    LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:?не задано, см. infra/.env.example}
-    LOGIN_WINDOW_SECONDS: ${LOGIN_WINDOW_SECONDS:?не задано, см. infra/.env.example}
-    LOG_LEVEL: ${LOG_LEVEL:?не задано, см. infra/.env.example}
-    DEMO_ORDER_FILE: ${DEMO_ORDER_FILE:?не задано, см. infra/.env.example}
-    INVOICE_DIR: ${INVOICE_DIR:?не задано, см. infra/.env.example}
-    DEMO_LOGIN_ENABLED: ${DEMO_LOGIN_ENABLED:?не задано, см. infra/.env.example}
-    DEMO_LOGIN_MAX_PER_WINDOW: ${DEMO_LOGIN_MAX_PER_WINDOW:?не задано, см. infra/.env.example}
-  restart: unless-stopped
+# Выкладка на Timeweb Cloud App Platform, которая сама собирает compose из репозитория
+# (docs/adr/007-timeweb-deploy.md). Локально запускается infra/docker-compose.local.yml; этот файл — только
+# под ограничения площадки:
+#   - сервис, который получает домен и HTTPS, должен стоять в файле первым — это nginx;
+#   - порты 80 и 443 на хосте заняты прокси площадки, поэтому nginx опубликован на APP_PORT;
+#   - `volumes` запрещены: данные Postgres и Redis теряются при каждом деплое, заявку заново
+#     создаёт seed-demo; страницы логов Dozzle здесь нет (ей нужен сокет Docker);
+#   - HTTPS завершает прокси площадки, до nginx запрос доходит по HTTP.
+# Без `extends`, `include`, `name` и томов: площадка отклоняет файл с ними.
+#
+# В панели площадки указать «Расширенные настройки → Путь до директории проекта»:
+#   /infra
+# Имя файла не менять: площадка берёт из папки именно docker-compose.yml.
+# и задать переменные:
+#   POSTGRES_PASSWORD  — обязательный, случайный, только латинские буквы и цифры
+#                        (подставляется в адрес базы);
+#   PUBLIC_ORIGIN      — обязательный, внешний адрес без слэша в конце: https://example.com
+#   INITIAL_USERS      — необязательный: {"ivanov":"пароль"}, пользователи создаются при деплое;
+# Остальное имеет значения по умолчанию и задаётся только при необходимости.
 
 services:
-  postgres:
-    # Официальный образ плюс исправления безопасности, см. infra/postgres/Dockerfile.
-    build: ./postgres
-    logging: *logging
-    environment:
-      POSTGRES_USER: ${POSTGRES_USER:?не задано, см. infra/.env.example}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?не задано, см. infra/.env.example}
-      POSTGRES_DB: ${POSTGRES_DB:?не задано, см. infra/.env.example}
-      PGPORT: ${POSTGRES_PORT:?не задано, см. infra/.env.example}
-    volumes:
-      - ../data/postgres:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    restart: unless-stopped
-
-  redis:
-    # Официальный образ плюс исправления безопасности, см. infra/redis/Dockerfile.
-    build: ./redis
-    logging: *logging
-    # noeviction: вытеснение ключей разлогинило бы пользователей и сбросило счётчики попыток входа.
-    command:
-      - redis-server
-      - --port
-      - ${REDIS_PORT:?не задано, см. infra/.env.example}
-      - --appendonly
-      - "yes"
-      - --maxmemory-policy
-      - noeviction
-    volumes:
-      - ../data/redis:/data
-    healthcheck:
-      test: ["CMD-SHELL", "redis-cli -p ${REDIS_PORT} ping | grep -q PONG"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-    restart: unless-stopped
-
-  migrate:
-    <<: *backend
-    command: ["alembic", "upgrade", "head"]
-    environment:
-      <<: *backend-env
-      # Пароли нужны только миграции, api их не получает. Переменная необязательна.
-      INITIAL_USERS: ${INITIAL_USERS:-}
-    depends_on:
-      postgres: { condition: service_healthy }
-    restart: "no"
-
-  api:
-    <<: *backend
-    # Заголовкам X-Forwarded-* доверяем от любого адреса: api не опубликован наружу, к нему ходит
-    # только nginx, а nginx заголовок X-Forwarded-For перезаписывает (см. infra/nginx/default.conf).
-    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log", "--no-server-header"]
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    healthcheck:
-      # В образе нет curl, поэтому запрос делает сам Python. Проверяется только живость процесса:
-      # состояние Postgres и Redis отдаёт /api/health/ready.
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health/live', timeout=3)"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-      start_period: 20s
-
   nginx:
     build:
       context: ..
       dockerfile: infra/nginx/Dockerfile
-    logging: *logging
     ports:
-      - "${HTTP_PORT:?не задано, см. infra/.env.example}:80"
+      - "${APP_PORT:-8080}:80"
     depends_on:
       api: { condition: service_healthy }
     healthcheck:
@@ -118,29 +33,93 @@ services:
       timeout: 3s
       retries: 5
       start_period: 5s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
     restart: unless-stopped
 
-  # Просмотр логов всех контейнеров проекта в одном месте. Ничего не хранит: читает логи Docker.
-  dozzle:
-    image: amir20/dozzle:v11.6.5
-    logging: *logging
+  postgres:
+    build: ./postgres
     environment:
-      DOZZLE_AUTH_PROVIDER: simple
-      DOZZLE_NO_ANALYTICS: "true"
-      # Только просмотр: управление контейнерами и консоль из страницы логов выключены явно.
-      DOZZLE_ENABLE_ACTIONS: "false"
-      DOZZLE_ENABLE_SHELL: "false"
-      DOZZLE_FILTER: label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:?не задано, см. infra/.env.example}
-    volumes:
-      # Только чтение файла сокета; ограничения запросов к API Docker это не даёт.
-      - /var/run/docker.sock:/var/run/docker.sock:ro
-      - ../data/dozzle:/data
-    ports:
-      - "${LOGS_BIND_ADDR:?не задано, см. infra/.env.example}:${LOGS_PORT:?не задано, см. infra/.env.example}:8080"
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в панели площадки}
+      POSTGRES_DB: app
     healthcheck:
-      test: ["CMD", "/dozzle", "healthcheck"]
-      interval: 30s
+      # -h: при инициализации пустой базы временный сервер слушает только unix-сокет, и проверка
+      # без TCP прошла бы раньше времени — migrate упал бы.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+    restart: unless-stopped
+
+  redis:
+    build: ./redis
+    # noeviction: вытеснение ключей разлогинило бы пользователей и сбросило счётчики попыток входа.
+    command: ["redis-server", "--maxmemory-policy", "noeviction"]
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+    restart: unless-stopped
+
+  # Миграции и учебная заявка: томов нет, поэтому данные создаются при каждом запуске с нуля.
+  migrate:
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend/Dockerfile
+    command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-demo"]
+    environment:
+      <<: &backend-env
+        APP_ENV: prod
+        DATABASE_URL: postgresql+psycopg://app:${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в панели площадки}@postgres:5432/app
+        REDIS_URL: redis://redis:6379/0
+        # Прокси площадки завершает HTTPS, и бэкенд видит запрос как http: внешний адрес нужен здесь,
+        # чтобы проверка Origin узнавала свой сайт (docs/specs/backend-api.md).
+        CORS_ORIGINS: '["${PUBLIC_ORIGIN:?задайте PUBLIC_ORIGIN в панели площадки, например https://example.com}"]'
+        SESSION_TTL_SECONDS: "604800"
+        SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-true}"
+        LOGIN_MAX_ATTEMPTS: "5"
+        LOGIN_WINDOW_SECONDS: "900"
+        LOG_LEVEL: ${LOG_LEVEL:-INFO}
+        DEMO_ORDER_FILE: app/demo_data/order.json
+        INVOICE_DIR: app/demo_data
+        DEMO_LOGIN_ENABLED: "${DEMO_LOGIN_ENABLED:-true}"
+        # За прокси площадки все посетители приходят с одного адреса: лимит общий на всех.
+        DEMO_LOGIN_MAX_PER_WINDOW: "${DEMO_LOGIN_MAX_PER_WINDOW:-300}"
+      # Пароли нужны только миграции, api их не получает. Переменная необязательна.
+      INITIAL_USERS: ${INITIAL_USERS:-}
+    depends_on:
+      postgres: { condition: service_healthy }
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
+    restart: "no"
+
+  api:
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend/Dockerfile
+    # api наружу не опубликован, к нему ходит только nginx; X-Forwarded-For nginx перезаписывает.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log", "--no-server-header"]
+    environment: *backend-env
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health/live', timeout=3)"]
+      interval: 10s
       timeout: 5s
-      retries: 3
-      start_period: 10s
+      retries: 5
+      start_period: 20s
+    logging:
+      driver: json-file
+      options: { max-size: 10m, max-file: "5" }
     restart: unless-stopped
