@@ -3,7 +3,7 @@ import type { Item } from '../api'
 import { countPositions, formatMoney } from '../format'
 import OfferInfo from './OfferInfo.vue'
 
-defineProps<{ items: Item[] }>()
+const props = defineProps<{ items: Item[]; cancelled?: boolean }>()
 
 type PricedItem = Item & { unit_price_kopecks: number; line_total_kopecks: number }
 
@@ -12,7 +12,12 @@ function hasPrice(item: Item): item is PricedItem {
 }
 
 function laterText(item: Item): string {
+  if (props.cancelled) return 'нет предложения'
   return item.status === 'needs_clarification' ? 'появится после уточнения' : 'появится после подбора'
+}
+
+function etaText(item: Item): string {
+  return props.cancelled ? 'не планируется' : (item.shipping_eta ?? 'срок уточняется')
 }
 </script>
 
@@ -100,7 +105,10 @@ function laterText(item: Item): string {
             {{ item.client_name }}
           </th>
           <td class="p-2 py-3">
-            <OfferInfo :item="item" />
+            <OfferInfo
+              :item="item"
+              :cancelled="cancelled"
+            />
           </td>
           <td class="p-2 py-3 text-right wrap-anywhere tabular-nums">
             {{ item.quantity }}&nbsp;{{ item.unit }}
@@ -121,7 +129,7 @@ function laterText(item: Item): string {
             </td>
           </template>
           <td class="p-2 py-3 pr-4 wrap-anywhere">
-            {{ item.shipping_eta ?? 'срок уточняется' }}
+            {{ etaText(item) }}
           </td>
         </tr>
       </tbody>
@@ -143,7 +151,10 @@ function laterText(item: Item): string {
           <p class="mb-1 text-sm text-muted">
             <span aria-hidden="true">↳ </span>Мы предлагаем
           </p>
-          <OfferInfo :item="item" />
+          <OfferInfo
+            :item="item"
+            :cancelled="cancelled"
+          />
         </div>
         <dl class="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm">
           <div>
@@ -159,7 +170,7 @@ function laterText(item: Item): string {
               Отгрузка
             </dt>
             <dd class="wrap-anywhere">
-              {{ item.shipping_eta ?? 'срок уточняется' }}
+              {{ etaText(item) }}
             </dd>
           </div>
           <div

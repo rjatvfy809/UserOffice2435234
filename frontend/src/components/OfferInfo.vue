@@ -3,7 +3,7 @@
 import type { Item } from '../api'
 import StatusBadge from './StatusBadge.vue'
 
-defineProps<{ item: Item }>()
+defineProps<{ item: Item; cancelled?: boolean }>()
 </script>
 
 <template>
@@ -19,8 +19,14 @@ defineProps<{ item: Item }>()
         Артикул {{ item.supplier_sku }}
       </p>
     </template>
+    <p
+      v-if="cancelled && item.status !== 'matched'"
+      class="text-muted"
+    >
+      Не подобрано
+    </p>
     <StatusBadge
-      v-if="item.status !== 'matched'"
+      v-else-if="item.status !== 'matched'"
       group="item"
       :code="item.status"
       :title="item.status_title"

@@ -60,7 +60,7 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   всё, кроме `A-Za-z0-9_-`, заменяется на `_`), `Cache-Control: no-store`, `X-Content-Type-Options:
   nosniff`. Файл — `INVOICE_DIR/<Order.invoice_filename>`; имя с путём и ссылка наружу каталога не
   принимаются. 404 с тем же телом, что у заявки: чужая или несуществующая заявка, счёта нет, файла
-  нет, состояние без счёта (`received`, `matching`). `state` — по тем же правилам, что у заявки
+  нет, состояние без счёта (`received`, `matching`, `cancelled`). `state` — по тем же правилам, что у заявки
 - `Origin`: на `POST`, `PUT`, `PATCH`, `DELETE` к `/api/*` чужой `Origin` → 403 `{"detail"}`. Свой —
   схема (`X-Forwarded-Proto`, иначе схема запроса) плюс `Host`, либо адрес из `CORS_ORIGINS`
   (порт по умолчанию не различается). Запрос без `Origin` пропускается: браузер ставит его на все
@@ -76,7 +76,7 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   `needs_clarification`. В `steps` ровно один шаг `current`; `needs_clarification` занимает место
   `offer_ready` (без счёта — `matching`), у отменённой заявки шаги — `received`, `cancelled`
 - `state` действует только для пользователя `demo` (у остальных игнорируется): `received`,
-  `matching`, `offer_ready`, `needs_clarification`, `preparing`, `shipped`; другое значение — 422.
+  `matching`, `offer_ready`, `needs_clarification`, `preparing`, `shipped`, `cancelled`; другое значение — 422.
   Без параметра отдаются данные из базы. Состояния в базе ничего не меняют
 - Все ответы `/api/orders*` и `/api/auth/*` при любом коде (включая 401, 403, 404, 422, 429) идут с
   `Cache-Control: no-store`

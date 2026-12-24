@@ -30,6 +30,13 @@ defineProps<{ order: Order }>()
         <p class="mt-1 text-lg text-highlighted">
           {{ order.processing.customer_action }}
         </p>
+        <p
+          v-if="order.processing.code === 'needs_clarification'"
+          class="mt-2 wrap-anywhere"
+        >
+          Вопрос указан ниже, в списке позиций. Ответьте на письмо менеджера, которое пришло на
+          {{ order.payer.email }}.
+        </p>
       </div>
       <div
         v-else
@@ -39,7 +46,12 @@ defineProps<{ order: Order }>()
           От вас ничего не требуется
         </h2>
         <p class="mt-1 text-muted">
-          Статус на этой странице изменится, когда заявка продвинется дальше.
+          <template v-if="order.processing.code === 'cancelled'">
+            Оплачивать ничего не нужно. Если товары ещё нужны, отправьте новую заявку.
+          </template>
+          <template v-else>
+            Статус на этой странице изменится, когда заявка продвинется дальше.
+          </template>
         </p>
       </div>
     </div>

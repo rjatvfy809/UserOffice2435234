@@ -6,6 +6,7 @@ export const DEMO_STATES = [
   { code: 'needs_clarification', label: 'Уточнение' },
   { code: 'preparing', label: 'Комплектация' },
   { code: 'shipped', label: 'Отгружено' },
+  { code: 'cancelled', label: 'Отменена' },
 ] as const
 
 export type DemoState = (typeof DEMO_STATES)[number]['code']

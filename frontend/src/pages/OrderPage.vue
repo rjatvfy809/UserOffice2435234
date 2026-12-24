@@ -124,7 +124,10 @@ watch([number, state], load, { immediate: true })
         :order="loaded.order"
         :state="loaded.state"
       />
-      <ItemList :items="loaded.order.items" />
+      <ItemList
+        :items="loaded.order.items"
+        :cancelled="loaded.order.processing.code === 'cancelled'"
+      />
       <PayerCard :payer="loaded.order.payer" />
     </div>
   </div>

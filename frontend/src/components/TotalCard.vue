@@ -31,7 +31,7 @@ const invoiceUrl = computed(() => api.invoiceUrl(props.order.number, props.state
           v-else
           class="mt-2 text-2xl font-semibold text-highlighted"
         >
-          Сумма появится после подбора
+          {{ order.processing.code === 'cancelled' ? 'Суммы нет' : 'Сумма появится после подбора' }}
         </p>
         <p class="mt-1">
           {{ order.total_kopecks !== null ? 'за' : 'Подобрано' }}
@@ -41,7 +41,10 @@ const invoiceUrl = computed(() => api.invoiceUrl(props.order.number, props.state
           v-if="order.total_kopecks !== null && !order.total_is_final"
           class="mt-2 text-sm text-muted"
         >
-          <template v-if="order.payment.code === 'paid'">
+          <template v-if="order.processing.code === 'cancelled'">
+            Заявка отменена: сумма показана для справки.
+          </template>
+          <template v-else-if="order.payment.code === 'paid'">
             Оплачен счёт за подобранные позиции. Оставшиеся в него не вошли: предложение по ним придёт
             отдельно.
           </template>
@@ -100,7 +103,12 @@ const invoiceUrl = computed(() => api.invoiceUrl(props.order.number, props.state
           v-else
           class="mt-3 text-muted"
         >
-          Счёт появится здесь, когда будет готово предложение по заявке.
+          <template v-if="order.processing.code === 'cancelled'">
+            Заявка отменена, счёта по ней не будет.
+          </template>
+          <template v-else>
+            Счёт появится здесь, когда будет готово предложение по заявке.
+          </template>
         </p>
       </section>
     </div>

@@ -23,7 +23,13 @@ PaymentCode = Literal["not_invoiced", "unpaid", "paid"]
 ItemStatus = Literal["matched", "pending", "needs_clarification"]
 StepState = Literal["done", "current", "upcoming"]
 DemoState = Literal[
-    "received", "matching", "offer_ready", "needs_clarification", "preparing", "shipped"
+    "received",
+    "matching",
+    "offer_ready",
+    "needs_clarification",
+    "preparing",
+    "shipped",
+    "cancelled",
 ]
 DEMO_STATES: tuple[str, ...] = get_args(DemoState)
 
@@ -201,7 +207,8 @@ def apply_demo_state(order: OrderData, key: str) -> OrderData:
         raise ValueError(f"Допустимые значения: {', '.join(DEMO_STATES)}")
     result = order.model_copy(deep=True)
     result.processing_status = key
-    if key in ("received", "matching"):
+    # Отмена показана до выставления счёта: возврат оплаты в прототипе не описан.
+    if key in ("received", "matching", "cancelled"):
         result.invoice = None
         result.payment_status = "not_invoiced"
     elif key in ("preparing", "shipped"):

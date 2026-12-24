@@ -39,6 +39,15 @@ test('позиция с ценой показывает цену и сумму',
   expect(html).not.toContain('появится после')
 })
 
+test('в отменённой заявке ничего не обещаем', async () => {
+  const matched: Item = { ...item, position: 2, status: 'matched', shipping_eta: '2-3 рабочих дня после оплаты' }
+
+  const html = await renderToString(createSSRApp(ItemList, { items: [item, matched], cancelled: true }))
+
+  expect(html).toContain('Не подобрано')
+  for (const promise of ['Подбираем', 'появится', 'уточняется', 'после оплаты']) expect(html).not.toContain(promise)
+})
+
 test('без суммы позиции цена тоже не показывается', async () => {
   const half: Item = { ...item, unit_price_kopecks: 100_00 }
 
@@ -46,4 +55,15 @@ test('без суммы позиции цена тоже не показывае
 
   expect(html).toContain('появится после подбора')
   expect(html).not.toContain('₽')
+})
+
+test('у подобранной позиции есть артикул, у спорной — вопрос покупателю', async () => {
+  const matched: Item = { ...item, status: 'matched', supplier_sku: 'DEMO-001' }
+  const unclear: Item = { ...item, position: 2, status: 'needs_clarification', supplier_name: null, question: 'Подойдёт замена?' }
+
+  const html = await renderToString(createSSRApp(ItemList, { items: [matched, unclear] }))
+
+  expect(html).toContain('Артикул DEMO-001')
+  expect(html).toContain('Подойдёт замена?')
+  expect(html).toContain('появится после уточнения')
 })
