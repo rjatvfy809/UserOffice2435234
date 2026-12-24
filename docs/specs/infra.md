@@ -170,11 +170,11 @@ infra/scripts/check-site.sh <PUBLIC_ORIGIN> --demo-off   # демо-вход в�
   `nginx:1.29-alpine` — 78, включая CRITICAL в brotli. После этого nginx переведён на поддерживаемую ветку `1.30-alpine` (ветка 1.29 больше не обновляется), и для него исправления ставит `apk upgrade`
   при сборке; для `postgres` и `redis` — свои Dockerfile с `apk upgrade`, в Postgres `gosu` заменена на
   `su-exec` (старый файл удалён, замена лежит в `/usr/bin/gosu`). Повторное сканирование собранных
-  образов `postgres`, `redis` и `nginx` в тот же день: HIGH и CRITICAL — 0 во всех трёх. Образ бэкенда:
-  53 HIGH в пакетах Debian без исправлений; сканер также называет `setuptools`, хотя в итоговом
-  образе его файлов нет (удалён при сборке, остался в нижнем слое).
+  образов `postgres`, `redis` и `nginx` в тот же день: HIGH и CRITICAL — 0 во всех трёх. Образ бэкенда
+  24.12.2026 переведён с `python:3.15-slim` на `python:3.15-alpine`: 53 HIGH в пакетах Debian не имели
+  исправлений, после перехода HIGH и CRITICAL — 0. Системные `setuptools` и `pip` из образа удалены.
 - Образы `postgres`, `redis`, `nginx` собираются; Postgres запускался отдельно и принимал подключения.
-  Весь стек поднимался 23.12.2026 на значениях `infra/.env.example`, все проверки здоровья прошли. Теги `python:3.15-slim`, `node:24-alpine`, `postgres:18-alpine`,
+  Весь стек поднимался 23.12.2026 на значениях `infra/.env.example`, все проверки здоровья прошли. Теги `python:3.15-alpine`, `node:24-alpine`, `postgres:18-alpine`,
   `redis:8-alpine`, `nginx:1.30-alpine` не закреплены по дайджесту.
 - Папки `data/*` в корне репозитория создаёт Docker от root; владельцем содержимого становятся пользователи контейнеров.
 - Свой HTTPS не настроен: nginx слушает только порт 80; без внешнего прокси пароль и cookie идут

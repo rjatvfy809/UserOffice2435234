@@ -1,6 +1,10 @@
 # Контекст сборки — корень репозитория: Timeweb не разрешает контексты вне папки compose-файла.
 # Один образ для API и миграций: команда запуска задаётся в compose-файле.
-FROM python:3.15-slim
+# Alpine, а не slim: в пакетах Debian оставались уязвимости HIGH без исправлений.
+FROM python:3.15-alpine
+
+# Исправления пакетов Alpine, которых ещё нет в базовом образе.
+RUN apk upgrade --no-cache
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /uvx /bin/
 
@@ -23,7 +27,7 @@ RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
 COPY backend/ ./
 
-RUN useradd --system --uid 1001 app && chown -R app /app
+RUN adduser -S -D -H -u 1001 app && chown -R app /app
 USER app
 
 EXPOSE 8000
