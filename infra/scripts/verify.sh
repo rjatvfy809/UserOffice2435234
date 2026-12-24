@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Единый гейт проверки. Обязателен перед завершением любой задачи.
 #
-#   scripts/verify.sh            всё, что доступно в окружении
-#   scripts/verify.sh --quick    без тестов и проверки типов
-#   scripts/verify.sh --hook     режим хука среды: как --quick, ошибки в stderr, код 2
-#   scripts/verify.sh --audit    только аудит уязвимостей зависимостей (ходит в интернет)
+#   infra/scripts/verify.sh            всё, что доступно в окружении
+#   infra/scripts/verify.sh --quick    без тестов и проверки типов
+#   infra/scripts/verify.sh --hook     режим хука среды: как --quick, ошибки в stderr, код 2
+#   infra/scripts/verify.sh --audit    только аудит уязвимостей зависимостей (ходит в интернет)
 #
 #   VERIFY_STRICT=1          пропущенный шаг считается провалом (для CI)
 #   ALLOW_LOCKFILE_CHANGE=1  разрешить изменение лок-файлов (после согласования зависимости)
@@ -12,7 +12,7 @@
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"
 
 MODE="full"
@@ -69,7 +69,7 @@ has_agent_env() { [ -e AGENTS.md ] || [ -e .mcp ] || [ -e .claude ] || [ -e .mcp
 check_shell() {
   local f rc=0
   while IFS= read -r f; do bash -n "$f" || rc=1; done \
-    < <(find scripts -type f \( -name '*.sh' -o -path 'scripts/git-hooks/*' \))
+    < <(find infra/scripts -type f \( -name '*.sh' -o -path 'infra/scripts/git-hooks/*' \))
   return $rc
 }
 
@@ -108,7 +108,7 @@ check_protected() {
   out="$(git ls-files | grep -E '(^|/)\.env(\..+)?$' | grep -v '\.env\.example$' || true)"
   [ -z "$out" ] || { echo "файлы с секретами в git:"; echo "$out"; rc=1; }
 
-  out="$(git ls-files -- data | grep -v '^data/\.gitkeep$' || true)"
+  out="$(git ls-files -- data)"
   [ -z "$out" ] || { echo "данные сервисов в git:"; echo "$out"; rc=1; }
 
   if git rev-parse --verify -q HEAD >/dev/null; then
@@ -200,11 +200,12 @@ fi
 
 echo "Инфраструктура"
 if have docker && docker compose version >/dev/null 2>&1; then
-  run "docker compose config" docker compose --env-file .env.example config -q
-  run "docker compose config (dev)" docker compose --env-file .env.example \
-    -f docker-compose.yml -f docker-compose.dev.yml config -q
-  run "docker compose config (prod)" docker compose --env-file .env.example \
-    -f docker-compose.prod.yml config -q
+  run "docker compose config" docker compose --env-file infra/.env.example \
+    -f infra/docker-compose.yml config -q
+  run "docker compose config (dev)" docker compose --env-file infra/.env.example \
+    -f infra/docker-compose.yml -f infra/docker-compose.dev.yml config -q
+  run "docker compose config (prod)" docker compose --env-file infra/.env.example \
+    -f infra/docker-compose.prod.yml config -q
 else
   skip "docker compose config" "нет docker compose"
 fi

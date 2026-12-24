@@ -25,7 +25,7 @@ nginx. С бэкендом общается только по HTTP через `/
 ## Публичные контракты
 
 - Команды: `pnpm dev`, `pnpm build`, `pnpm typecheck`, `pnpm lint`, `pnpm test`
-- Сборка кладёт результат в `frontend/dist/`; его забирает `nginx/Dockerfile`
+- Сборка кладёт результат в `frontend/dist/`; его забирает `infra/nginx/Dockerfile`
 - Объект `api` из `src/api.ts` — единственный способ обратиться к бэкенду; `ApiError` — ошибка с
   кодом HTTP; `setUnauthorizedHandler` — реакция на 401 по истёкшей сессии
 - Маршруты (история HTML5): `/login`, `/` (после входа — первая заявка из `GET /api/orders` или

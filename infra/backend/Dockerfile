@@ -1,4 +1,5 @@
-# Один образ для API и миграций: команда запуска задаётся в docker-compose.yml.
+# Контекст сборки — backend/ (см. infra/docker-compose.yml).
+# Один образ для API и миграций: команда запуска задаётся в infra/docker-compose.yml.
 FROM python:3.15-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /uvx /bin/

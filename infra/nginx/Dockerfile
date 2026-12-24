@@ -1,4 +1,4 @@
-# Контекст сборки — корень репозитория (см. docker-compose.yml).
+# Контекст сборки — корень репозитория (см. infra/docker-compose.yml).
 FROM node:24-alpine AS build
 WORKDIR /src
 RUN npm install -g pnpm@12.30.1
@@ -10,6 +10,6 @@ RUN pnpm build
 FROM nginx:1.30-alpine
 # Исправления пакетов Alpine, которых ещё нет в базовом образе.
 RUN apk upgrade --no-cache
-COPY nginx/default.conf /etc/nginx/conf.d/default.conf
-COPY nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
+COPY infra/nginx/default.conf /etc/nginx/conf.d/default.conf
+COPY infra/nginx/security-headers.conf /etc/nginx/snippets/security-headers.conf
 COPY --from=build /src/dist /usr/share/nginx/html

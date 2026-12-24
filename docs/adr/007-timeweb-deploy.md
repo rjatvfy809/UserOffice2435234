@@ -1,4 +1,4 @@
-# ADR-007: демо выкладывается на Timeweb Cloud App Platform через docker-compose.prod.yml
+# ADR-007: демо выкладывается на Timeweb Cloud App Platform через infra/docker-compose.prod.yml
 
 - Статус: принято
 - Дата: 2026-12-24
@@ -15,7 +15,7 @@
 
 ## Решение
 
-Отдельный файл `docker-compose.prod.yml`: nginx первым на `APP_PORT`, без томов и Dozzle,
+Отдельный файл `infra/docker-compose.prod.yml`: nginx первым на `APP_PORT`, без томов и Dozzle,
 `migrate` после миграций выполняет `seed-demo`. Переменные задаются в панели, обязательные —
 `POSTGRES_PASSWORD` и `PUBLIC_ORIGIN` (он же попадает в `CORS_ORIGINS`). `/api/docs`,
 `/api/redoc` и `/api/openapi.json` в nginx отвечают 404.
@@ -45,3 +45,6 @@
   заблокировать. Адреса прокси неизвестны, поэтому `real_ip` не настроен.
 - Порт `APP_PORT` может быть доступен по HTTP в обход прокси — не проверено.
 - Деплой на площадке ещё не выполнялся.
+- Сборка с контекстом на уровень выше compose-файла (`..`, `../backend`, см. ADR-008) на площадке не
+  проверена. Если площадка её отклонит, запасной путь — вернуть `docker-compose.prod.yml` в корень с
+  контекстами `./backend`, `./infra/postgres`, `./infra/redis` и `.` для nginx.

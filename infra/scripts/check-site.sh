@@ -2,16 +2,16 @@
 # Проверка работающего сайта (после деплоя или локального стека). Данных не меняет: одна
 # демо-сессия, которая тут же завершается. Cookie не печатаются.
 #
-#   scripts/check-site.sh <адрес>              например https://example.com или http://localhost:8080
-#   scripts/check-site.sh <адрес> --demo-off   демо-вход выключен: проверки со входом пропускаются
+#   infra/scripts/check-site.sh <адрес>              например https://example.com или http://localhost:8080
+#   infra/scripts/check-site.sh <адрес> --demo-off   демо-вход выключен: проверки со входом пропускаются
 
 set -uo pipefail
 
-ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 NUMBER=853933
 MISSING=000000
 INVOICE="$ROOT/backend/app/demo_data/invoice-demo.pdf"
-HEADERS_CONF="$ROOT/nginx/security-headers.conf"
+HEADERS_CONF="$ROOT/infra/nginx/security-headers.conf"
 FOREIGN_ORIGIN="https://foreign.example"
 
 usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; }

@@ -1,0 +1,11 @@
+# Действует для infra/backend/Dockerfile; пути — от контекста сборки backend/.
+**/.venv
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
+**/.ruff_cache
+tests
+**/.env
+**/.env.*
+AGENTS.md
+CLAUDE.md

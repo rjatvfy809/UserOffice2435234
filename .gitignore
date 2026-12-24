@@ -1,11 +1,10 @@
 # Секреты и локальное окружение
 .env
 .env.*
-!.env.example
+!infra/.env.example
 
 # Данные Postgres и Redis
-/data/*
-!/data/.gitkeep
+/data/
 
 # Python
 .venv/

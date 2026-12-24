@@ -1,8 +1,0 @@
-# Контекст корня нужен только nginx/Dockerfile: он копирует frontend/ и nginx/*.conf.
-*
-!frontend
-!nginx
-**/node_modules
-**/dist
-**/.env
-**/.env.*

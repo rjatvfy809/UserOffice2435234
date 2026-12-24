@@ -159,18 +159,18 @@ cancelled — из любого статуса до shipped
 ```bash
 git clone https://github.com/rjatvfy809/UserOffice2435234.git user_office
 cd user_office
-cp .env.example .env
-docker compose up --build
+cp infra/.env.example infra/.env
+docker compose -f infra/docker-compose.yml up --build
 ```
 
 Когда контейнеры поднимутся, в другом терминале из той же папки загрузите учебную заявку (без этого
 демо-вход ответит, что данные не загружены):
 
 ```bash
-docker compose exec api python -m app.cli seed-demo
+docker compose -f infra/docker-compose.yml exec api python -m app.cli seed-demo
 ```
 
-Откройте <http://localhost:8080/?demo=1>. Значения из `.env.example` — заглушки, годятся только для
+Откройте <http://localhost:8080/?demo=1>. Значения из `infra/.env.example` — заглушки, годятся только для
 локального запуска.
 
 **Страница логов (необязательно).** Вместе со стеком стартует Dozzle
@@ -180,13 +180,13 @@ docker compose exec api python -m app.cli seed-demo
 ```bash
 mkdir -p data/dozzle
 read -rsp 'Пароль Dozzle: ' P && echo &&
-  docker compose run --rm --no-deps -T dozzle generate admin --password "$P" > data/dozzle/users.yml
+  docker compose -f infra/docker-compose.yml run --rm --no-deps -T dozzle generate admin --password "$P" > data/dozzle/users.yml
 unset P
 ```
 
 Если стек уже запускался и появляется `Permission denied`, выполните
 `sudo chown -R "$(id -u):$(id -g)" data/dozzle`, создайте пользователя и перезапустите:
-`docker compose restart dozzle`. Чтобы не запускать Dozzle вовсе: `docker compose up --build nginx`.
+`docker compose -f infra/docker-compose.yml restart dozzle`. Чтобы не запускать Dozzle вовсе: `docker compose -f infra/docker-compose.yml up --build nginx`.
 
 ### Разработка без Docker
 
@@ -194,8 +194,8 @@ unset P
 взять из Docker (порты 5432 и 6379 на localhost должны быть свободны):
 
 ```bash
-cp .env.example .env
-docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d postgres redis
+cp infra/.env.example infra/.env
+docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml up -d postgres redis
 ```
 
 Бэкенд:
@@ -225,20 +225,20 @@ pnpm dev
 После `uv sync` в `backend/` и `pnpm install` в `frontend/`:
 
 ```bash
-scripts/verify.sh            # линтеры, типы, тесты, конфигурации compose
-scripts/verify.sh --quick    # без тестов и проверки типов
-scripts/verify.sh --audit    # уязвимости зависимостей, нужен интернет
+infra/scripts/verify.sh            # линтеры, типы, тесты, конфигурации compose
+infra/scripts/verify.sh --quick    # без тестов и проверки типов
+infra/scripts/verify.sh --audit    # уязвимости зависимостей, нужен интернет
 ```
 
 ## Публикация на Timeweb Cloud App Platform
 
 Площадка сама собирает приложение из репозитория и завершает HTTPS. Для неё есть отдельный файл
-`docker-compose.prod.yml`. Шаги составлены по документации площадки:
+`infra/docker-compose.prod.yml`. Шаги составлены по документации площадки:
 
 1. Создайте приложение из репозитория GitHub, ветка `main`. Автодеплой по коммиту включён по
    умолчанию.
 2. Фреймворк — Docker Compose.
-3. «Расширенные настройки → Путь до директории проекта»: `/docker-compose.prod.yml`.
+3. «Расширенные настройки → Путь до директории проекта»: `/infra/docker-compose.prod.yml`.
 4. Задайте переменные:
    - `POSTGRES_PASSWORD` — случайный, только латинские буквы и цифры (подставляется в адрес базы);
    - `PUBLIC_ORIGIN` — внешний адрес без слэша в конце, например `https://example.com`; с неверным
@@ -250,7 +250,7 @@ scripts/verify.sh --audit    # уязвимости зависимостей, н
 
 Проверка после деплоя (лучше из другой сети, например с телефона):
 
-- `scripts/check-site.sh <PUBLIC_ORIGIN>` проходит без провалов (заголовки, вход, заявка, счёт);
+- `infra/scripts/check-site.sh <PUBLIC_ORIGIN>` проходит без провалов (заголовки, вход, заявка, счёт);
 - `<PUBLIC_ORIGIN>/?demo=1` сразу показывает заявку, сертификат действителен;
 - переключаются все шесть состояний, в консоли браузера нет ошибок;
 - счёт скачивается и открывается;
@@ -300,7 +300,7 @@ scripts/verify.sh --audit    # уязвимости зависимостей, н
 Рабочие файлы агентов в репозиторий не входят. Решения принимал человек: демо на полном стеке, вход по ссылке, выбор
 библиотеки интерфейса и хостинга и другие (см. [docs/adr](./docs/adr)).
 
-Проверка: единый гейт `scripts/verify.sh`, прогоны на поднятом локально стеке и отдельный
+Проверка: единый гейт `infra/scripts/verify.sh`, прогоны на поднятом локально стеке и отдельный
 агент-ревьюер.
 
 Подробнее о подсистемах — в [docs/specs](./docs/specs).

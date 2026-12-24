@@ -1,5 +1,5 @@
 # Выкладка на Timeweb Cloud App Platform, которая сама собирает compose из репозитория
-# (docs/adr/007-timeweb-deploy.md). Локально запускается docker-compose.yml; этот файл — только
+# (docs/adr/007-timeweb-deploy.md). Локально запускается infra/docker-compose.yml; этот файл — только
 # под ограничения площадки:
 #   - сервис, который получает домен и HTTPS, должен стоять в файле первым — это nginx;
 #   - порты 80 и 443 на хосте заняты прокси площадки, поэтому nginx опубликован на APP_PORT;
@@ -9,7 +9,7 @@
 # Без `extends`, `include`, `name` и томов: площадка отклоняет файл с ними.
 #
 # В панели площадки указать «Расширенные настройки → Путь до директории проекта»:
-#   /docker-compose.prod.yml
+#   /infra/docker-compose.prod.yml
 # и задать переменные:
 #   POSTGRES_PASSWORD  — обязательный, случайный, только латинские буквы и цифры
 #                        (подставляется в адрес базы);
@@ -20,8 +20,8 @@
 services:
   nginx:
     build:
-      context: .
-      dockerfile: nginx/Dockerfile
+      context: ..
+      dockerfile: infra/nginx/Dockerfile
     ports:
       - "${APP_PORT:-8080}:80"
     depends_on:
@@ -71,7 +71,9 @@ services:
 
   # Миграции и учебная заявка: томов нет, поэтому данные создаются при каждом запуске с нуля.
   migrate:
-    build: ./backend
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend/Dockerfile
     command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-demo"]
     environment:
       <<: &backend-env
@@ -101,7 +103,9 @@ services:
     restart: "no"
 
   api:
-    build: ./backend
+    build:
+      context: ../backend
+      dockerfile: ../infra/backend/Dockerfile
     # api наружу не опубликован, к нему ходит только nginx; X-Forwarded-For nginx перезаписывает.
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log", "--no-server-header"]
     environment: *backend-env

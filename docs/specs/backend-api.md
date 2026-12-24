@@ -103,7 +103,7 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   `CORS_ORIGINS` (список в формате JSON), `SESSION_TTL_SECONDS` (604800),
   `SESSION_COOKIE_SECURE` (false; за HTTPS — true), `LOGIN_MAX_ATTEMPTS` (5), `LOGIN_WINDOW_SECONDS` (900),
   `LOG_LEVEL` (INFO), `DEMO_ORDER_FILE` (`app/demo_data/order.json`),
-  `INVOICE_DIR` (`app/demo_data`), `DEMO_LOGIN_ENABLED` (false; в `.env.example` — true),
+  `INVOICE_DIR` (`app/demo_data`), `DEMO_LOGIN_ENABLED` (false; в `infra/.env.example` — true),
   `DEMO_LOGIN_MAX_PER_WINDOW` (30), `INITIAL_USERS` (пусто; JSON `{"логин": "пароль"}`, читает
   миграция `0003`, сервису `api` в Docker не передаётся; значения паролей не попадают в ошибки и `repr`)
 

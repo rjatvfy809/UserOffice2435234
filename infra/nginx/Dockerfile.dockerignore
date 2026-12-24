@@ -1,0 +1,9 @@
+# Действует для infra/nginx/Dockerfile; пути — от контекста сборки (корень репозитория).
+# Белый список: образу нужны только frontend/ и infra/nginx/*.conf.
+*
+!frontend
+!infra/nginx
+**/node_modules
+**/dist
+**/.env
+**/.env.*
