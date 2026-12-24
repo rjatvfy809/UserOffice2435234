@@ -11,9 +11,9 @@ ENV PYTHONUNBUFFERED=1 \
     UV_PROJECT_ENVIRONMENT=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 
-# Системный setuptools образа приложению не нужен (зависимости живут в /opt/venv),
-# а сканер находит в нём уязвимость.
-RUN pip uninstall -y setuptools 2>/dev/null || true
+# Системные setuptools и pip приложению не нужны (зависимости ставит uv в /opt/venv), а сканер находит
+# уязвимость в setuptools, в том числе в составе pip.
+RUN pip uninstall -y setuptools pip
 
 WORKDIR /app
 

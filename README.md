@@ -228,6 +228,7 @@ pnpm dev
 infra/scripts/verify.sh            # линтеры, типы, тесты, конфигурации compose
 infra/scripts/verify.sh --quick    # без тестов и проверки типов
 infra/scripts/verify.sh --audit    # уязвимости зависимостей, нужен интернет
+infra/scripts/verify.sh --images   # Trivy: уязвимости образов и секреты в коде, нужен интернет
 ```
 
 ## Публикация на Timeweb Cloud App Platform

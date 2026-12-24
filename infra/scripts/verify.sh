@@ -5,6 +5,7 @@
 #   infra/scripts/verify.sh --quick    без тестов и проверки типов
 #   infra/scripts/verify.sh --hook     режим хука среды: как --quick, ошибки в stderr, код 2
 #   infra/scripts/verify.sh --audit    только аудит уязвимостей зависимостей (ходит в интернет)
+#   infra/scripts/verify.sh --images   собрать образы и проверить их Trivy, найти секреты в коде (ходит в интернет)
 #
 #   VERIFY_STRICT=1          пропущенный шаг считается провалом (для CI)
 #   ALLOW_LOCKFILE_CHANGE=1  разрешить изменение лок-файлов (после согласования зависимости)
@@ -21,7 +22,8 @@ case "${1:-}" in
   --quick) MODE="quick" ;;
   --hook) MODE="hook" ;;
   --audit) MODE="audit" ;;
-  -h | --help) sed -n '2,13p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --images) MODE="images" ;;
+  -h | --help) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
   *) echo "Неизвестный аргумент: $1" >&2; exit 64 ;;
 esac
 
@@ -140,6 +142,56 @@ ruff_cmd() {
 
 audit_backend() { (cd backend && uv audit --locked --no-dev); }
 audit_frontend() { (cd frontend && pnpm audit --prod); }
+
+# Закреплён по дайджесту: сканер видит весь код и образы. Обновлять вместе с версией.
+TRIVY="aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36"
+
+# Образ и код передаются файлами, а не через сокет Docker: он дал бы сканеру права root на хосте.
+trivy_run() { # trivy_run каталог аргументы...
+  local dir="$1"; shift
+  docker run --rm -v "$dir:/scan:ro" -v user_office_trivy_cache:/root/.cache/trivy "$TRIVY" "$@"
+}
+
+scan_image() { # scan_image образ
+  local dir rc=0
+  dir="$(mktemp -d)"
+  docker save -o "$dir/image.tar" "$1" &&
+    trivy_run "$dir" image --quiet --input /scan/image.tar --scanners vuln \
+      --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 || rc=1
+  rm -rf "$dir"
+  return $rc
+}
+
+scan_secrets() {
+  local dir rc=0
+  dir="$(mktemp -d)"
+  git ls-files -z | tar c --null -T - | tar x -C "$dir" &&
+    trivy_run "$dir" fs --quiet --scanners secret --exit-code 1 /scan || rc=1
+  rm -rf "$dir"
+  return $rc
+}
+
+# ---------- режим проверки образов ----------
+
+if [ "$MODE" = "images" ]; then
+  echo "Образы и секреты (Trivy)"
+  compose=(docker compose -p user_office_scan --env-file /dev/null -f docker-compose.yml)
+  if have docker && docker compose version >/dev/null 2>&1; then
+    run "секреты в коде" scan_secrets
+    run "сборка образов" "${compose[@]}" build --pull
+    if [ "$FAIL" -eq 0 ]; then
+      # migrate собирается из того же Dockerfile, что и api.
+      for service in nginx postgres redis api; do
+        run "образ $service" scan_image "user_office_scan-$service"
+      done
+    fi
+  else
+    skip "Trivy" "нет docker compose"
+  fi
+  echo "Итог проверки образов: ok $PASS, провалов $FAIL, пропущено $SKIP"
+  [ "$FAIL" -eq 0 ] || exit 1
+  exit 0
+fi
 
 # ---------- режим аудита ----------
 
