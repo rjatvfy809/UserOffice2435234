@@ -93,13 +93,15 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
   (нестроковый ключ, ошибка в `__str__`, NaN), пишется строка с `ts`, `level`, `service`, `logger`,
   `msg`, `request_id` и `serialization_error`. Журнал доступа uvicorn выключен (`--no-access-log`).
   События входа: `login ok` (`user_id`, `login`), `login failed` и `login blocked` (`login`, `reason`)
-- `GET /api/docs`, `GET /api/openapi.json` — документация OpenAPI
+- `GET /api/docs`, `GET /api/openapi.json` — документация OpenAPI; доступна только напрямую у `api`,
+  через nginx — 404
 - Переменные окружения: `APP_ENV`, `DATABASE_URL`, `REDIS_URL`,
   `CORS_ORIGINS` (список в формате JSON), `SESSION_TTL_SECONDS` (604800),
   `SESSION_COOKIE_SECURE` (false; за HTTPS — true), `LOGIN_MAX_ATTEMPTS` (5), `LOGIN_WINDOW_SECONDS` (900),
   `LOG_LEVEL` (INFO), `DEMO_ORDER_FILE` (`app/demo_data/order.json`),
   `INVOICE_DIR` (`app/demo_data`), `DEMO_LOGIN_ENABLED` (false; в `.env.example` — true),
-  `DEMO_LOGIN_MAX_PER_WINDOW` (30)
+  `DEMO_LOGIN_MAX_PER_WINDOW` (30), `INITIAL_USERS` (пусто; JSON `{"логин": "пароль"}`, читает
+  миграция `0003`, сервису `api` в Docker не передаётся; значения паролей не попадают в ошибки и `repr`)
 
 ## Инварианты
 
@@ -138,4 +140,3 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 ## Уточнить у человека
 
 - Предметная область «user_office»: какие сущности и разделы API нужны.
-- Закрывать ли `/api/docs` в боевом окружении.

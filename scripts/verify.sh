@@ -193,6 +193,8 @@ if have docker && docker compose version >/dev/null 2>&1; then
   run "docker compose config" docker compose --env-file .env.example config -q
   run "docker compose config (dev)" docker compose --env-file .env.example \
     -f docker-compose.yml -f docker-compose.dev.yml config -q
+  run "docker compose config (prod)" docker compose --env-file .env.example \
+    -f docker-compose.prod.yml config -q
 else
   skip "docker compose config" "нет docker compose"
 fi

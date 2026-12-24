@@ -13,7 +13,7 @@ from app.db import Base
 
 
 class User(Base):
-    """Пользователь сайта. Создаётся только администратором: `python -m app.cli create-user`."""
+    """Пользователь сайта. Регистрации нет: создают `app.cli` и миграция 0003 (INITIAL_USERS)."""
 
     __tablename__ = "users"
 

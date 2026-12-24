@@ -13,7 +13,7 @@ x-logging: &logging
 x-backend: &backend
   build: ./backend
   logging: *logging
-  environment:
+  environment: &backend-env
     APP_ENV: ${APP_ENV:?не задано, см. .env.example}
     DATABASE_URL: ${DATABASE_URL:?не задано, см. .env.example}
     REDIS_URL: ${REDIS_URL:?не задано, см. .env.example}
@@ -73,6 +73,10 @@ services:
   migrate:
     <<: *backend
     command: ["alembic", "upgrade", "head"]
+    environment:
+      <<: *backend-env
+      # Пароли нужны только миграции, api их не получает. Переменная необязательна.
+      INITIAL_USERS: ${INITIAL_USERS:-}
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"

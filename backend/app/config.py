@@ -1,13 +1,17 @@
 """Настройки приложения. Единственное место, где читается окружение."""
 
+import json
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    # hide_input_in_errors: в окружении есть пароли, значения не должны попадать в тексты ошибок.
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore", hide_input_in_errors=True)
 
     app_env: str = "dev"
     # Один URL для API (async) и app/cli.py (sync): драйвер psycopg 3 умеет оба режима.
@@ -25,6 +29,22 @@ class Settings(BaseSettings):
     # Вход без пароля под демо-покупателем (docs/adr/005-demo-access.md).
     demo_login_enabled: bool = False
     demo_login_max_per_window: int = 30
+    # Пользователи, которых создаёт миграция 0003: JSON «логин: пароль», пустая строка — никого.
+    # NoDecode: JSON разбирает валидатор ниже.
+    initial_users: Annotated[dict[str, SecretStr], NoDecode] = {}
+
+    @field_validator("initial_users", mode="before")
+    @classmethod
+    def parse_initial_users(cls, value: object) -> object:
+        if not isinstance(value, str):
+            return value
+        if not value.strip():
+            return {}
+        try:
+            return json.loads(value)
+        except ValueError:
+            # from None: исключение разбора хранит всю исходную строку вместе с паролями.
+            raise ValueError('ожидается JSON вида {"логин": "пароль"}') from None
 
 
 @lru_cache
