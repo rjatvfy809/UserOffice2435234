@@ -11,12 +11,12 @@
 # В панели площадки указать «Расширенные настройки → Путь до директории проекта»:
 #   /infra
 # Имя файла не менять: площадка берёт из папки именно docker-compose.yml.
-# и задать переменные:
-#   POSTGRES_PASSWORD  — обязательный, случайный, только латинские буквы и цифры
-#                        (подставляется в адрес базы);
-#   PUBLIC_ORIGIN      — обязательный, внешний адрес без слэша в конце: https://example.com
-#   INITIAL_USERS      — необязательный: {"ivanov":"пароль"}, пользователи создаются при деплое;
-# Остальное имеет значения по умолчанию и задаётся только при необходимости.
+# Переменные в панели необязательны: у всех есть значения по умолчанию, заданное в панели главнее.
+#   POSTGRES_PASSWORD  — только латинские буквы и цифры (подставляется в адрес базы). Значение по
+#                        умолчанию лежит в открытом репозитории: оно допустимо, только пока порт
+#                        Postgres не опубликован и данные учебные;
+#   PUBLIC_ORIGIN      — внешний адрес с https:// и без слэша в конце; сменился домен — задать;
+#   INITIAL_USERS      — {"ivanov":"пароль"}, пользователи создаются при деплое.
 
 services:
   nginx:
@@ -42,7 +42,7 @@ services:
     build: ./postgres
     environment:
       POSTGRES_USER: app
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в панели площадки}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app-internal-only}
       POSTGRES_DB: app
     healthcheck:
       # -h: при инициализации пустой базы временный сервер слушает только unix-сокет, и проверка
@@ -79,11 +79,11 @@ services:
     environment:
       <<: &backend-env
         APP_ENV: prod
-        DATABASE_URL: postgresql+psycopg://app:${POSTGRES_PASSWORD:?задайте POSTGRES_PASSWORD в панели площадки}@postgres:5432/app
+        DATABASE_URL: postgresql+psycopg://app:${POSTGRES_PASSWORD:-app-internal-only}@postgres:5432/app
         REDIS_URL: redis://redis:6379/0
         # Прокси площадки завершает HTTPS, и бэкенд видит запрос как http: внешний адрес нужен здесь,
         # чтобы проверка Origin узнавала свой сайт (docs/specs/backend-api.md).
-        CORS_ORIGINS: '["${PUBLIC_ORIGIN:?задайте PUBLIC_ORIGIN в панели площадки, например https://example.com}"]'
+        CORS_ORIGINS: '["${PUBLIC_ORIGIN:-https://rjatvfy809-useroffice2435234-b0be.twc1.net}"]'
         SESSION_TTL_SECONDS: "604800"
         SESSION_COOKIE_SECURE: "${SESSION_COOKIE_SECURE:-true}"
         LOGIN_MAX_ATTEMPTS: "5"
