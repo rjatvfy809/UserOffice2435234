@@ -22,6 +22,7 @@ services:
     build:
       context: .
       dockerfile: infra/nginx/Dockerfile
+      target: timeweb
     ports:
       - "${APP_PORT:-8080}:80"
     depends_on:
@@ -39,6 +40,7 @@ services:
 
   postgres:
     build: ./infra/postgres
+    networks: [private]
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app-internal-only}
@@ -57,6 +59,7 @@ services:
 
   redis:
     build: ./infra/redis
+    networks: [private]
     # noeviction: вытеснение ключей разлогинило бы пользователей и сбросило счётчики попыток входа.
     command: ["redis-server", "--maxmemory-policy", "noeviction"]
     healthcheck:
@@ -71,6 +74,7 @@ services:
 
   # Миграции и учебная заявка: томов нет, поэтому данные создаются при каждом запуске с нуля.
   migrate:
+    networks: [private]
     build:
       context: .
       dockerfile: infra/backend/Dockerfile
@@ -91,8 +95,8 @@ services:
         DEMO_ORDER_FILE: app/demo_data/order.json
         INVOICE_DIR: app/demo_data
         DEMO_LOGIN_ENABLED: "${DEMO_LOGIN_ENABLED:-true}"
-        # За прокси площадки все посетители приходят с одного адреса: лимит общий на всех.
-        DEMO_LOGIN_MAX_PER_WINDOW: "${DEMO_LOGIN_MAX_PER_WINDOW:-300}"
+        # Лимит на адрес посетителя. Больше локального: за одним адресом бывает целый офис.
+        DEMO_LOGIN_MAX_PER_WINDOW: "${DEMO_LOGIN_MAX_PER_WINDOW:-100}"
       # Пароли нужны только миграции, api их не получает. Переменная необязательна.
       INITIAL_USERS: ${INITIAL_USERS:-}
     depends_on:
@@ -103,6 +107,7 @@ services:
     restart: "no"
 
   api:
+    networks: [default, private]
     build:
       context: .
       dockerfile: infra/backend/Dockerfile
@@ -122,3 +127,8 @@ services:
       driver: json-file
       options: { max-size: 10m, max-file: "5" }
     restart: unless-stopped
+
+# База и Redis доступны только api и migrate: nginx их не видит, выхода в интернет у сети нет.
+networks:
+  private:
+    internal: true

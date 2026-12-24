@@ -212,6 +212,8 @@ fi
 
 if [ "$SCHEME" = "https" ]; then
   echo "Обход HTTPS"
+  request "$BASE/"
+  check "HSTS на /" match -iE '^max-age=[1-9][0-9]{6,}' <(header Strict-Transport-Security)
   request "http://$HOST/"
   if [[ "$CODE" =~ ^30[1278]$ ]] && header Location | match -i '^https://'; then
     ok "http:// перенаправляет на https"
@@ -221,6 +223,8 @@ if [ "$SCHEME" = "https" ]; then
   request "http://$HOST:8080/" --connect-timeout 5
   if [ "$CODE" = "000" ]; then
     ok "порт 8080 по HTTP не отвечает"
+  elif [ "$CODE" = "308" ] && header Location | match -i "^https://$HOST/"; then
+    ok "порт 8080 перенаправляет на https"
   else
     warn "порт 8080 отвечает по HTTP (код $CODE): обход прокси площадки"
   fi
