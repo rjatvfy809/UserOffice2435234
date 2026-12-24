@@ -4,7 +4,7 @@ import hashlib
 import logging
 import secrets
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
 from redis.asyncio import Redis
 from sqlalchemy import select
@@ -22,7 +22,6 @@ from app.sessions import create_session, delete_session, get_session_user_id
 router = APIRouter(prefix="/auth", tags=["auth"])
 logger = logging.getLogger(__name__)
 
-SESSION_COOKIE = "session"
 # Сверяется при несуществующем логине, чтобы время ответа не выдавало, есть ли такой пользователь.
 DUMMY_HASH = hash_password(secrets.token_urlsafe(32))
 
@@ -74,8 +73,24 @@ async def _count_attempt(redis: Redis, key: str, window_seconds: int) -> int:
     return attempts
 
 
+def session_token(request: Request) -> str | None:
+    """Токен из cookie сессии; её имя зависит от настройки и берётся в момент запроса."""
+    return request.cookies.get(get_settings().session_cookie_name)
+
+
+def _cookie_attributes() -> dict:
+    """Общие для установки и удаления: без Secure и Path=/ браузер не тронет __Host- cookie."""
+    return {
+        "key": get_settings().session_cookie_name,
+        "path": "/",
+        "secure": get_settings().session_cookie_secure,
+        "httponly": True,
+        "samesite": "lax",
+    }
+
+
 async def current_user(
-    token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
     session: AsyncSession = Depends(get_session),
 ) -> User:
@@ -92,7 +107,7 @@ async def login(
     body: LoginIn,
     request: Request,
     response: Response,
-    old_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    old_token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
@@ -133,15 +148,7 @@ async def _start_session(
     if old_token:
         await delete_session(redis, old_token)
     token = await create_session(redis, user.id, settings.session_ttl_seconds)
-    response.set_cookie(
-        SESSION_COOKIE,
-        token,
-        max_age=settings.session_ttl_seconds,
-        path="/",
-        secure=settings.session_cookie_secure,
-        httponly=True,
-        samesite="lax",
-    )
+    response.set_cookie(value=token, max_age=settings.session_ttl_seconds, **_cookie_attributes())
     logger.info("login ok", extra={"user_id": user.id, "login": user.login})
     return UserOut(id=user.id, login=user.login)
 
@@ -155,7 +162,7 @@ async def auth_config() -> AuthConfigOut:
 async def demo_login(
     request: Request,
     response: Response,
-    old_token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    old_token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
     session: AsyncSession = Depends(get_session),
 ) -> UserOut:
@@ -182,18 +189,12 @@ async def demo_login(
 @router.post("/logout", status_code=status.HTTP_204_NO_CONTENT)
 async def logout(
     response: Response,
-    token: str | None = Cookie(default=None, alias=SESSION_COOKIE),
+    token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
 ) -> None:
     if token:
         await delete_session(redis, token)
-    response.delete_cookie(
-        SESSION_COOKIE,
-        path="/",
-        secure=get_settings().session_cookie_secure,
-        httponly=True,
-        samesite="lax",
-    )
+    response.delete_cookie(**_cookie_attributes())
 
 
 @router.get("/me")

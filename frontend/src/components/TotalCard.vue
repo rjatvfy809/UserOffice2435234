@@ -2,7 +2,7 @@
 import UCard from '@nuxt/ui/components/Card.vue'
 import { computed } from 'vue'
 
-import { api, type Order } from '../api'
+import { api, verifySession, type Order } from '../api'
 import { formatMoney, positionsOf } from '../format'
 import type { DemoState } from '../query'
 import StatusBadge from './StatusBadge.vue'
@@ -79,6 +79,7 @@ const invoiceUrl = computed(() => api.invoiceUrl(props.order.number, props.state
             :href="invoiceUrl"
             download
             class="mt-4 inline-flex min-h-12 w-full items-center justify-center rounded-md bg-primary px-5 font-semibold text-white hover:bg-primary/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary sm:w-auto"
+            @click="verifySession"
           >
             <span aria-hidden="true">↓&nbsp;</span>Скачать счёт (PDF)
           </a>

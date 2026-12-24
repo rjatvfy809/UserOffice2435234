@@ -183,6 +183,63 @@ def test_secure_cookie(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> N
     assert "secure" in sign_in(client).headers["set-cookie"].lower()
 
 
+@pytest.mark.parametrize(("secure", "name"), [(False, "session"), (True, "__Host-session")])
+@pytest.mark.parametrize("way", ["login", "demo"])
+def test_cookie_modes(
+    client: TestClient,
+    user: User,
+    redis: FakeRedis,
+    monkeypatch: pytest.MonkeyPatch,
+    secure: bool,
+    name: str,
+    way: str,
+) -> None:
+    monkeypatch.setattr(get_settings(), "session_cookie_secure", secure)
+    monkeypatch.setattr(get_settings(), "demo_login_enabled", True)
+    # Secure-cookie клиент возвращает только по HTTPS.
+    browser = TestClient(client.app, base_url=f"{'https' if secure else 'http'}://testserver")
+
+    def enter():
+        if way == "demo":
+            user.login = "demo"
+            return browser.post("/api/auth/demo")
+        return sign_in(browser)
+
+    def attributes(resp) -> set[str]:
+        parts = resp.headers["set-cookie"].split("; ")
+        assert parts[0].startswith(f"{name}=")
+        return {part.lower() for part in parts[1:]}
+
+    expected = {"path=/", "httponly", "samesite=lax"} | ({"secure"} if secure else set())
+    resp = enter()
+    assert resp.status_code == 200
+    assert attributes(resp) >= expected | {"max-age=604800"}
+    assert not any(part.startswith("domain") for part in attributes(resp))
+    token = resp.cookies[name]
+    assert browser.get("/api/auth/me").status_code == 200
+
+    # Повторный вход читает cookie под тем же именем и удаляет прежнюю сессию.
+    assert enter().cookies[name] != token
+    assert len([key for key in redis.data if key.startswith("session:")]) == 1
+
+    resp = browser.post("/api/auth/logout")
+    assert resp.status_code == 204
+    assert attributes(resp) >= expected | {"max-age=0"}
+    assert ("secure" in attributes(resp)) is secure
+    assert name not in browser.cookies
+    assert not any(key.startswith("session:") for key in redis.data)
+
+
+def test_secure_mode_ignores_unprefixed_cookie(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    token = sign_in(client).cookies["session"]
+    monkeypatch.setattr(get_settings(), "session_cookie_secure", True)
+    client.cookies.clear()
+    client.cookies.set("session", token)
+    assert client.get("/api/auth/me").status_code == 401
+
+
 def test_counters_are_per_login_and_ip(client: TestClient) -> None:
     for _ in range(get_settings().login_max_attempts):
         assert sign_in(client, password="wrong").status_code == 401

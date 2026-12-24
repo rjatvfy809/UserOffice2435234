@@ -139,6 +139,11 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return (await resp.json()) as T
 }
 
+/** Для переходов мимо request (скачивание файла): при истёкшей сессии 401 уводит на вход. */
+export function verifySession(): void {
+  request('/orders').catch(() => {})
+}
+
 export const api = {
   login: (login: string, password: string) =>
     request<User>('/auth/login', { method: 'POST', body: JSON.stringify({ login, password }) }),

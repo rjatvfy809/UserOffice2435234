@@ -1,6 +1,6 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-import { api, ApiError, setUnauthorizedHandler } from './api'
+import { api, ApiError, setUnauthorizedHandler, verifySession } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -51,4 +51,13 @@ test('номер «..» не уходит запросом на другой а�
   vi.stubGlobal('fetch', fetchMock)
   await expect(api.order('..')).rejects.toMatchObject({ status: 404 })
   expect(fetchMock).not.toHaveBeenCalled()
+})
+
+test('проверка сессии при скачивании вызывает обработчик 401', async () => {
+  const handler = vi.fn()
+  setUnauthorizedHandler(handler)
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
+
+  verifySession()
+  await vi.waitFor(() => expect(handler).toHaveBeenCalledOnce())
 })

@@ -29,7 +29,10 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 - `GET /api/health/live` → `{"status": "ok"}`; внешние сервисы не трогает
 - `GET /api/health/ready` → `{"status": "ok" | "degraded", "db": ..., "redis": ...}`; всегда 200
 - `POST /api/auth/login` с телом `{"login": 1..64 символа, "password": 1..72 байта UTF-8}` → 200
-  `{"id", "login"}` и cookie `session` (HttpOnly, SameSite=Lax, Path=/, Max-Age = TTL, Secure по настройке);
+  `{"id", "login"}` и cookie сессии (HttpOnly, SameSite=Lax, Path=/, без Domain, Max-Age = TTL). Имя и
+  `Secure` зависят от `SESSION_COOKIE_SECURE`: true — `__Host-session` с `Secure`, false — `session` без
+  него (локальный HTTP). Имя задано в `Settings.session_cookie_name`, выход удаляет cookie с теми же
+  атрибутами;
   401 — неверный логин, пароль или пользователь неактивен (текст один и тот же); 422 — тело не
   прошло проверку; 429 — превышен лимит попыток
 - `POST /api/auth/logout` → 204, удаляет сессию и cookie; без сессии тоже 204

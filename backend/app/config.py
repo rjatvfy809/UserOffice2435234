@@ -33,6 +33,11 @@ class Settings(BaseSettings):
     # NoDecode: JSON разбирает валидатор ниже.
     initial_users: Annotated[dict[str, SecretStr], NoDecode] = {}
 
+    @property
+    def session_cookie_name(self) -> str:
+        # Префикс __Host- браузер принимает только с Secure и Path=/, по HTTP cookie не установится.
+        return "__Host-session" if self.session_cookie_secure else "session"
+
     @field_validator("initial_users", mode="before")
     @classmethod
     def parse_initial_users(cls, value: object) -> object:
