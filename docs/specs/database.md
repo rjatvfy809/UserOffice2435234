@@ -3,11 +3,11 @@
 ## Назначение
 
 Схема Postgres: модели SQLAlchemy 2 и миграции Alembic. Подключение даёт API асинхронные
-сессии, воркеру — синхронные.
+сессии, командам `app/cli.py` — синхронные.
 
 ## Ключевые пути
 
-- `backend/app/db.py` — `Base`, движки (ленивые), `get_session()` для API, `sync_session()` для воркера
+- `backend/app/db.py` — `Base`, движки (ленивые), `get_session()` для API, `sync_session()` для `app/cli.py`
 - `backend/app/models.py` — модели; сюда же импортировать модели из новых модулей
 - `backend/migrations/env.py` — настройка Alembic, URL берётся из `app.config`
 - `backend/migrations/versions/` — файлы миграций (неизменяемые после создания)
@@ -22,9 +22,9 @@
 - Первая миграция — `0001` (`20261223_0001_create_users.py`), написана вручную; применена на Postgres 18
   при запуске стека 23.12.2026
 - `app.db.get_session` — зависимость FastAPI, одна `AsyncSession` на запрос
-- `app.db.sync_session()` — синхронная сессия для задач Celery
+- `app.db.sync_session()` — синхронная сессия для `app/cli.py`
 - `DATABASE_URL` вида `postgresql+psycopg://...` — один URL для обоих режимов (драйвер psycopg 3)
-- В Docker миграции применяет одноразовый сервис `migrate` до старта `api` и `worker`
+- В Docker миграции применяет одноразовый сервис `migrate` до старта `api`
 
 ## Инварианты
 

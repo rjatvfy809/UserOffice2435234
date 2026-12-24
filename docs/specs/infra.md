@@ -2,7 +2,7 @@
 
 ## Назначение
 
-Запуск всего приложения в Docker Compose: Postgres, Redis, миграции, API, воркер и nginx.
+Запуск всего приложения в Docker Compose: Postgres, Redis, миграции, API и nginx.
 nginx отдаёт собранный фронтенд и проксирует `/api/` на бэкенд. Dozzle показывает логи всех
 контейнеров проекта в одном месте.
 
@@ -10,7 +10,7 @@ nginx отдаёт собранный фронтенд и проксирует `
 
 - `docker-compose.yml` — основной состав сервисов
 - `docker-compose.dev.yml` — надстройка для разработки: порты на localhost, перезапуск API при правке
-- `backend/Dockerfile` — один образ для `api`, `worker` и `migrate`
+- `backend/Dockerfile` — один образ для `api` и `migrate`
 - `postgres/Dockerfile`, `redis/Dockerfile` — официальные образы плюс `apk upgrade`; в Postgres утилита `gosu` заменена на `su-exec` (лежит в `/usr/bin/gosu`)
 - `nginx/Dockerfile` — сборка фронтенда и образ nginx; контекст сборки — корень репозитория
 - `nginx/default.conf` — прокси `/api/`, кеш `/assets/`, запасной маршрут на `index.html`
@@ -21,11 +21,11 @@ nginx отдаёт собранный фронтенд и проксирует `
 ## Публичные контракты
 
 - Наружу опубликованы только nginx на `HTTP_PORT` и страница логов на `LOGS_BIND_ADDR:LOGS_PORT`
-- Сервисы: `postgres`, `redis`, `migrate` (одноразовый), `api` (порт 8000 внутри сети), `worker`, `nginx`,
+- Сервисы: `postgres`, `redis`, `migrate` (одноразовый), `api` (порт 8000 внутри сети), `nginx`,
   `dozzle`
-- Порядок запуска: `postgres` здоров → `migrate` завершился успешно → `api` и `worker` → `api` здоров → `nginx`
+- Порядок запуска: `postgres` здоров → `migrate` завершился успешно → `api` → `api` здоров → `nginx`
 - Проверки здоровья есть у всех постоянных сервисов: `postgres` (`pg_isready`), `redis` (`redis-cli ping`),
-  `api` (`GET /api/health/live`), `worker` (`celery inspect ping`), `nginx` (`GET /healthz`),
+  `api` (`GET /api/health/live`), `nginx` (`GET /healthz`),
   `dozzle` (`/dozzle healthcheck`)
 - Надстройка для разработки открывает `DEV_API_PORT`, `DEV_POSTGRES_PORT`, `DEV_REDIS_PORT` только на 127.0.0.1
 - Полный список переменных — `.env.example`; настройки входа (`SESSION_TTL_SECONDS`,
@@ -39,7 +39,7 @@ nginx отдаёт собранный фронтенд и проксирует `
 - Все сервисы пишут в stdout/stderr, логи хранит Docker (`json-file`). Ротация — якорь `x-logging`:
   `LOG_MAX_SIZE` на файл, `LOG_MAX_FILES` файлов на контейнер. Dozzle ничего не хранит, истории
   дольше ротации нет; после пересоздания контейнера его старые логи пропадают.
-- `api` и `worker` пишут строки JSON (`backend/app/logs.py`, уровень — `LOG_LEVEL`); nginx пишет
+- `api` пишет строки JSON (`backend/app/logs.py`, уровень — `LOG_LEVEL`); nginx пишет
   журнал доступа в JSON (`log_format json_log`), `/healthz` не журналируется. `request_id` назначает
   nginx и передаёт в `api` заголовком `X-Request-ID`.
 - Страница логов: `http://<LOGS_BIND_ADDR>:<LOGS_PORT>`, вход по логину и паролю
@@ -78,6 +78,8 @@ nginx отдаёт собранный фронтенд и проксирует `
 - Postgres и Redis наружу не публикуются в основном файле.
 - Новый сервис получает `logging: *logging`.
 - Dockerfile ставят зависимости строго по лок-файлам (`uv sync --frozen`, `pnpm install --frozen-lockfile`).
+- Redis работает с `noeviction`: вытеснение ключей разлогинило бы пользователей и сбросило счётчики
+  попыток входа.
 - Данные сервисов — только в `./data`, именованных томов нет.
 - Контейнер бэкенда работает не от root (пользователь `app`, uid 1001).
 - Новый постоянный сервис добавляется сразу с `healthcheck`.
@@ -106,10 +108,9 @@ nginx отдаёт собранный фронтенд и проксирует `
   ограничение попыток входа превратится в блокировку логина для всех.
 - Проверка `api` смотрит только живость процесса; недоступность Postgres или Redis видна в
   `/api/health/ready`, но контейнер нездоровым не делает.
-- Проверка `worker` запускает отдельный процесс Python раз в 30 секунд.
 - Ограничений по памяти и процессору у сервисов нет.
 - CI не настроен.
-- `migrate`, команда `app.cli`, стартовый баннер Celery, `error_log` nginx, Postgres и Redis пишут
+- `migrate`, команда `app.cli`, `error_log` nginx, Postgres и Redis пишут
   обычный текст, не JSON. Строки `error_log` nginx содержат адрес запроса вместе с параметрами.
 - Сервис `dozzle` (`v11.6.5`) запускался: здоров, без входа отвечает 401. Вход в его страницу
   и фильтр по проекту глазами не проверялись.
@@ -118,4 +119,4 @@ nginx отдаёт собранный фронтенд и проксирует `
 
 - Где и как будет боевая выкладка, кто завершает HTTPS.
 - Нужен ли CI и на какой площадке.
-- Ограничения ресурсов для воркера.
+- Ограничения ресурсов для сервисов.

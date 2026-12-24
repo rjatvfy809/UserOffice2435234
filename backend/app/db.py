@@ -1,6 +1,6 @@
 """Подключение к Postgres.
 
-API работает через асинхронные сессии, воркер Celery — через синхронные.
+API работает через асинхронные сессии, команды app/cli.py — через синхронные.
 Движки создаются лениво, чтобы импорт модуля не требовал живой базы.
 """
 
@@ -43,5 +43,5 @@ async def get_session() -> AsyncIterator[AsyncSession]:
 
 
 def sync_session() -> Session:
-    """Сессия для задач Celery: `with sync_session() as s: ...`."""
+    """Сессия для app/cli.py: `with sync_session() as s: ...`."""
     return sessionmaker(get_sync_engine(), expire_on_commit=False)()

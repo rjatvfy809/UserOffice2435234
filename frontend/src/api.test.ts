@@ -4,21 +4,6 @@ import { api, ApiError } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
-test('enqueueDemo отправляет POST на /api/tasks/demo', async () => {
-  const fetchMock = vi.fn(
-    async () => new Response(JSON.stringify({ task_id: 'abc', state: 'PENDING' })),
-  )
-  vi.stubGlobal('fetch', fetchMock)
-
-  const task = await api.enqueueDemo(10)
-
-  expect(task.task_id).toBe('abc')
-  expect(fetchMock).toHaveBeenCalledWith(
-    '/api/tasks/demo',
-    expect.objectContaining({ method: 'POST', body: '{"n":10}' }),
-  )
-})
-
 test('ошибка HTTP превращается в ApiError', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
   await expect(api.ready()).rejects.toBeInstanceOf(ApiError)

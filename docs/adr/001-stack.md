@@ -1,6 +1,6 @@
 # ADR-001: Стек каркаса — Vue 3, FastAPI, Celery, Postgres, Redis, nginx в Docker
 
-- Статус: принято
+- Статус: принято; частично заменено ADR-004
 - Дата: 2026-12-23
 - Подсистемы: backend-api, database, worker, frontend, infra
 

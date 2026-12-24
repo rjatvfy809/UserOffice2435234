@@ -11,7 +11,7 @@ from fastapi.responses import JSONResponse
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.api import auth, health, tasks
+from app.api import auth, health
 from app.config import get_settings
 from app.logs import request_id_var, setup_logging
 
@@ -111,7 +111,6 @@ def create_app() -> FastAPI:
     api = APIRouter(prefix="/api")
     api.include_router(health.router)
     api.include_router(auth.router)
-    api.include_router(tasks.router)
     app.include_router(api)
     return app
 

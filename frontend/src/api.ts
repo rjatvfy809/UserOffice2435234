@@ -1,13 +1,6 @@
 // Единственное место, где фронтенд знает адреса API. Компоненты вызывают эти функции,
 // а не fetch напрямую. Типы повторяют схемы Pydantic из backend/app/api/.
 
-export interface TaskOut {
-  task_id: string
-  state: string
-  result?: unknown
-  error?: string | null
-}
-
 export interface User {
   id: number
   login: string
@@ -43,7 +36,4 @@ export const api = {
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
   me: () => request<User>('/auth/me'),
   ready: () => request<Record<string, string>>('/health/ready'),
-  enqueueDemo: (n: number) =>
-    request<TaskOut>('/tasks/demo', { method: 'POST', body: JSON.stringify({ n }) }),
-  getTask: (id: string) => request<TaskOut>(`/tasks/${encodeURIComponent(id)}`),
 }

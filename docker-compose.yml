@@ -17,8 +17,6 @@ x-backend: &backend
     APP_ENV: ${APP_ENV:?не задано, см. .env.example}
     DATABASE_URL: ${DATABASE_URL:?не задано, см. .env.example}
     REDIS_URL: ${REDIS_URL:?не задано, см. .env.example}
-    CELERY_BROKER_URL: ${CELERY_BROKER_URL:?не задано, см. .env.example}
-    CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:?не задано, см. .env.example}
     CORS_ORIGINS: ${CORS_ORIGINS:?не задано, см. .env.example}
     SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:?не задано, см. .env.example}
     SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:?не задано, см. .env.example}
@@ -50,7 +48,7 @@ services:
     # Официальный образ плюс исправления безопасности, см. redis/Dockerfile.
     build: ./redis
     logging: *logging
-    # noeviction: очередь задач не должна вытесняться при нехватке памяти.
+    # noeviction: вытеснение ключей разлогинило бы пользователей и сбросило счётчики попыток входа.
     command:
       - redis-server
       - --port
@@ -91,28 +89,6 @@ services:
       timeout: 5s
       retries: 5
       start_period: 20s
-
-  worker:
-    <<: *backend
-    command:
-      - celery
-      - -A
-      - app.worker.celery_app
-      - worker
-      - -Q
-      - heavy
-      - --loglevel=INFO
-      - --concurrency=${WORKER_CONCURRENCY:?не задано, см. .env.example}
-    depends_on:
-      migrate: { condition: service_completed_successfully }
-      redis: { condition: service_healthy }
-    healthcheck:
-      # Отвечает главный процесс воркера, поэтому проверка проходит и во время долгой задачи.
-      test: ["CMD-SHELL", "celery -A app.worker.celery_app inspect ping -d celery@$$HOSTNAME --timeout 10 | grep -q pong"]
-      interval: 30s
-      timeout: 20s
-      retries: 3
-      start_period: 30s
 
   nginx:
     build:

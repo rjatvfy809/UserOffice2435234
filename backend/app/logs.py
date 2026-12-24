@@ -1,8 +1,7 @@
-"""Единый формат логов API и воркера: одна строка JSON на событие в stdout.
+"""Единый формат логов бэкенда: одна строка JSON на событие в stdout.
 
 Только стандартная библиотека. Модуль не называется logging.py, чтобы не перекрыть её.
-В логи не пишутся пароли, cookie, заголовок Authorization, тела запросов и ответов, аргументы
-и результаты задач.
+В логи не пишутся пароли, cookie, заголовок Authorization, тела запросов и ответов.
 """
 
 import json
@@ -16,54 +15,15 @@ from app.config import get_settings
 request_id_var: ContextVar[str | None] = ContextVar("request_id", default=None)
 
 # Свои обработчики у этих логгеров снимаются, записи уходят в корневой.
-REDIRECTED = ("uvicorn", "uvicorn.error", "celery")
+REDIRECTED = ("uvicorn", "uvicorn.error")
 
-# Штатные поля LogRecord. color_message добавляет uvicorn, а в data Celery кладёт
-# аргументы и результат задачи, поэтому в вывод они не попадают.
+# Штатные поля LogRecord и color_message, который добавляет uvicorn: в вывод они не попадают.
 _SKIPPED = frozenset(vars(logging.makeLogRecord({}))) | {
     "message",
     "asctime",
     "taskName",
     "color_message",
-    "data",
 }
-
-
-# Начала сообщений потребителя Celery, в которые он вставляет тело и заголовки сообщения задачи.
-_UNSAFE_CONSUMER_MESSAGES = (
-    ("Received unregistered task", "Received unregistered task, message discarded"),
-    ("Received invalid task message", "Received invalid task message, message discarded"),
-    ("Received and deleted unknown message", "Received unknown message, message deleted"),
-    ("Can't decode message body", "Can't decode message body"),
-)
-
-
-class _ConsumerBodyFilter(logging.Filter):
-    """Заменяет такие сообщения текстом без тела и заголовков; имя и id задачи оставляет."""
-
-    def filter(self, record: logging.LogRecord) -> bool:
-        template = str(record.msg)
-        for start, replacement in _UNSAFE_CONSUMER_MESSAGES:
-            if not template.startswith(start):
-                continue
-            args = record.args if isinstance(record.args, tuple) else (record.args,)
-            if start == "Received unregistered task" and len(args) > 2:
-                error, headers = args[0], args[2]
-                name = error.args[0] if isinstance(error, KeyError) and error.args else None
-                task_id = headers.get("id") if isinstance(headers, dict) else None
-                if name is not None:
-                    record.task = str(name)[:200]
-                if task_id is not None:
-                    record.task_id = str(task_id)[:200]
-            elif record.exc_info or args:
-                # Тип ошибки без её текста: в тексте может оказаться содержимое сообщения.
-                error = record.exc_info[1] if record.exc_info else args[0]
-                if isinstance(error, BaseException):
-                    record.error_type = type(error).__name__
-            record.msg, record.args = replacement, ()
-            record.exc_info, record.exc_text = None, None
-            break
-        return True
 
 
 class _LoggedByAppFilter(logging.Filter):
@@ -75,7 +35,6 @@ class _LoggedByAppFilter(logging.Filter):
 
 
 # Один экземпляр на процесс: addFilter не добавляет тот же объект повторно.
-_consumer_body_filter = _ConsumerBodyFilter()
 _logged_by_app_filter = _LoggedByAppFilter()
 
 
@@ -140,7 +99,7 @@ def setup_logging(service: str) -> None:
     root = logging.getLogger()
     for handler in [h for h in root.handlers if isinstance(h, _JsonHandler)]:
         root.removeHandler(handler)
-    # __stdout__: Celery умеет подменять sys.stdout логгером, что дало бы рекурсию.
+    # __stdout__: подмена sys.stdout не должна уводить логи из потока контейнера.
     handler = _JsonHandler(sys.__stdout__)
     handler.setFormatter(JsonFormatter(service))
     root.addHandler(handler)
@@ -151,10 +110,4 @@ def setup_logging(service: str) -> None:
         logger.handlers.clear()
         logger.setLevel(logging.NOTSET)
         logger.propagate = True
-    # На уровне INFO эти логгеры Celery печатают аргументы и результат задачи.
-    for name in ("celery.app.trace", "celery.worker.strategy"):
-        logging.getLogger(name).setLevel(max(root.level, logging.WARNING))
-    # На уровне DEBUG пул печатает аргументы задачи.
-    logging.getLogger("celery.pool").setLevel(max(root.level, logging.INFO))
-    logging.getLogger("celery.worker.consumer.consumer").addFilter(_consumer_body_filter)
     logging.getLogger("uvicorn.error").addFilter(_logged_by_app_filter)

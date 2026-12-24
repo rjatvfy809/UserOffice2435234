@@ -88,9 +88,8 @@ def test_logout_without_session(client: TestClient) -> None:
     assert client.post("/api/auth/logout").status_code == 204
 
 
-def test_tasks_require_login(client: TestClient) -> None:
-    assert client.post("/api/tasks/demo", json={"n": 1}).status_code == 401
-    assert client.get("/api/tasks/some-id").status_code == 401
+def test_protected_route_requires_login(client: TestClient) -> None:
+    assert client.get("/api/auth/me").status_code == 401
 
 
 class FakeDbSession:

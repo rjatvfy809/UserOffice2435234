@@ -5,20 +5,12 @@ import logging
 import re
 import sys
 from collections.abc import Iterator
-from types import SimpleNamespace
-from unittest.mock import MagicMock
 
 import pytest
-from celery.concurrency.base import BasePool
-from celery.signals import before_task_publish, setup_logging
-from celery.worker.consumer.consumer import Consumer
 from fastapi.testclient import TestClient
-from kombu.exceptions import DecodeError
 
 from app import db, logs
 from app.main import RequestLogMiddleware, create_app
-from app.worker import celery_app as worker
-from app.worker.tasks import demo_heavy
 from tests.conftest import PASSWORD
 
 
@@ -44,10 +36,10 @@ def test_line_format() -> None:
     except RuntimeError:
         record = logging.getLogger("x").makeRecord(
             "x", logging.ERROR, "f", 1, "привет %s", ("мир",), sys.exc_info(),
-            extra={"user_id": 7, "data": {"args": "secret"}},
+            extra={"user_id": 7},
         )  # fmt: skip
     line = logs.JsonFormatter("api").format(record)
-    assert "\n" not in line and "secret" not in line
+    assert "\n" not in line
     entry = json.loads(line)
     assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}\+00:00", entry["ts"])
     assert (entry["level"], entry["service"], entry["logger"]) == ("ERROR", "api", "x")
@@ -99,76 +91,6 @@ def test_login_logs_have_no_secrets(client: TestClient, output: io.StringIO) -> 
     }
     text = output.getvalue()
     assert PASSWORD not in text and "wrong-secret" not in text and token not in text
-
-
-def test_request_id_reaches_task(output: io.StringIO) -> None:
-    headers: dict = {}
-    token = logs.request_id_var.set("req-1")
-    worker.pass_request_id(headers=headers)
-    logs.request_id_var.reset(token)
-    assert headers == {"request_id": "req-1"}
-
-    task = SimpleNamespace(name="demo.heavy", request=headers)
-    worker.log_task_start(task_id="t1", task=task)
-    assert logs.request_id_var.get() == "req-1"
-    worker.log_task_end(task_id="t1", task=task, state="SUCCESS")
-    assert logs.request_id_var.get() is None
-    start, end = [line for line in lines(output) if line["logger"] == worker.logger.name]
-    assert start["request_id"] == end["request_id"] == "req-1"
-    assert (end["task"], end["task_id"], end["state"]) == ("demo.heavy", "t1", "SUCCESS")
-    assert end["duration_ms"] >= 0
-
-
-SECRET = "top-secret-argument"
-
-
-def unknown_message() -> MagicMock:
-    message = MagicMock()
-    message.headers = {"id": "t-42", "task": "no.such.task", "argsrepr": f"('{SECRET}',)"}
-    message.body = json.dumps([[SECRET], {}, {}]).encode()
-    message.payload = [[SECRET], {}, {}]
-    message.delivery_info = {}
-    message.properties = {}
-    message.content_type, message.content_encoding = "application/json", "utf-8"
-    return message
-
-
-@pytest.mark.parametrize(
-    "report",
-    [
-        lambda c, m: Consumer.on_unknown_task(c, None, m, KeyError("no.such.task")),
-        lambda c, m: Consumer.on_invalid_task(c, None, m, ValueError(SECRET)),
-        lambda c, m: Consumer.on_unknown_message(c, m.payload, m),
-        lambda c, m: Consumer.on_decode_error(c, m, DecodeError(SECRET)),
-    ],
-    ids=["unregistered", "invalid", "unknown_format", "decode_error"],
-)
-def test_rejected_message_body_is_not_logged(output: io.StringIO, report) -> None:
-    logs.setup_logging("worker")
-    message = unknown_message()
-    consumer = MagicMock()
-    consumer._message_report.return_value = f"body: {SECRET}"
-    report(consumer, message)
-    name = "celery.worker.consumer.consumer"
-    [entry] = [line for line in lines(output) if line["logger"] == name]
-    assert SECRET not in output.getvalue()
-    if "unregistered" in entry["msg"]:
-        assert (entry["task"], entry["task_id"]) == ("no.such.task", "t-42")
-
-
-def test_pool_does_not_log_arguments_on_debug(
-    output: io.StringIO, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    monkeypatch.setattr(logs, "get_settings", lambda: SimpleNamespace(log_level="DEBUG"))
-    logs.setup_logging("worker")
-    try:
-        pool = BasePool(limit=1)
-        monkeypatch.setattr(pool, "on_apply", lambda *args, **kwargs: None)
-        pool.apply_async(print, args=[SECRET], kwargs={"password": SECRET})
-        assert SECRET not in output.getvalue()
-    finally:
-        monkeypatch.undo()
-        logs.setup_logging("api")
 
 
 def http_scope(path: str) -> dict:
@@ -274,19 +196,6 @@ def test_unserializable_record_is_still_one_json_line(
     entry = json.loads(line, parse_constant=pytest.fail)
     assert (entry["level"], entry["logger"], entry["msg"]) == ("ERROR", "x", expected)
     assert entry["ts"] and entry["serialization_error"]
-
-
-def test_task_run_is_logged_through_signals(output: io.StringIO) -> None:
-    result = demo_heavy.apply(args=[3])
-    assert result.get()["sum_of_squares"] == 5
-    events = [line for line in lines(output) if line["logger"] == worker.logger.name]
-    assert [e["msg"] for e in events] == ["task started", "task finished"]
-    assert {e["task_id"] for e in events} == {result.id}
-
-
-def test_signals_are_connected() -> None:
-    assert worker.pass_request_id in before_task_publish._live_receivers(None)
-    assert worker.configure_logging in setup_logging._live_receivers(None)
 
 
 @pytest.mark.parametrize("engine", [db.get_sync_engine, db.get_async_engine])

@@ -12,6 +12,3 @@ services:
     ports: ["127.0.0.1:${DEV_API_PORT:?не задано, см. .env.example}:8000"]
     volumes:
       - ./backend/app:/app/app
-  worker:
-    volumes:
-      - ./backend/app:/app/app
