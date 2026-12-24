@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
 
 from app import cli
+from app.api import auth
 from app.api import orders as orders_api
 from app.models import Order, User
 from tests.test_orders import DEMO_FILE, NUMBER, make_order
@@ -31,6 +32,9 @@ class AsyncWrapper:
 
     async def scalars(self, query):
         return self.session.scalars(query)
+
+    async def get(self, model, key):
+        return self.session.get(model, key)
 
 
 @pytest.fixture
@@ -75,6 +79,16 @@ def test_queries(engine: Engine) -> None:
     assert (found.owner_id, len(found.items)) == (bob, 10)
     assert run(orders_api.find_order_by_number, "3", alice) is None
     assert run(orders_api.find_order_by_number, "4", bob) is None
+
+
+def test_find_user(engine: Engine) -> None:
+    alice = add_user(engine, "alice")
+    with Session(engine) as session:
+        db = AsyncWrapper(session)
+        assert asyncio.run(auth.find_user_by_login(db, "alice")).id == alice
+        assert asyncio.run(auth.find_user_by_login(db, "bob")) is None
+        assert asyncio.run(auth.find_user_by_id(db, alice)).login == "alice"
+        assert asyncio.run(auth.find_user_by_id(db, alice + 1)) is None
 
 
 def snapshot(engine: Engine) -> tuple:

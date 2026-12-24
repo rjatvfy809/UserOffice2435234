@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { createSSRApp, type Component } from 'vue'
+import { createApp, createSSRApp, nextTick, type Component } from 'vue'
 import { renderToString } from 'vue/server-renderer'
 import { createMemoryHistory } from 'vue-router'
 
@@ -9,7 +9,6 @@ import HomePage from './HomePage.vue'
 import OrderPage from './OrderPage.vue'
 
 beforeEach(() => {
-  vi.stubGlobal('document', { title: '' })
   // Ответа нет: страница остаётся в состоянии загрузки.
   vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>(() => {})))
   session.user = { id: 1, login: 'buyer' }
@@ -40,4 +39,18 @@ test('область статуса заявки есть в разметке п
   const html = await render(OrderPage, '/orders/1')
 
   expect(html).toContain('<p role="status" class="sr-only"></p>')
+})
+
+test('после ухода с заявки её данные не запрашиваются', async () => {
+  const router = createAppRouter(createMemoryHistory())
+  await router.push('/orders/1')
+  const app = createApp(OrderPage).use(router)
+  app.mount(document.createElement('div'))
+  expect(fetch).toHaveBeenCalledOnce()
+
+  await router.push('/nothing')
+  await nextTick()
+
+  expect(fetch).toHaveBeenCalledOnce()
+  app.unmount()
 })

@@ -4,6 +4,11 @@ import { api, ApiError, setUnauthorizedHandler, verifySession } from './api'
 
 afterEach(() => vi.unstubAllGlobals())
 
+test('401 до назначения обработчика остаётся обычной ошибкой', async () => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })))
+  await expect(api.orders()).rejects.toMatchObject({ status: 401 })
+})
+
 test('ошибка HTTP превращается в ApiError', async () => {
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 500 })))
   await expect(api.ready()).rejects.toBeInstanceOf(ApiError)

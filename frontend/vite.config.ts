@@ -53,5 +53,14 @@ export default defineConfig({
     // В разработке /api уходит на локальный бэкенд; в Docker то же самое делает nginx.
     proxy: { '/api': 'http://localhost:8000' },
   },
-  test: { environment: 'node' },
+  test: {
+    // Не node: в нём шаблоны собираются для сервера, то есть не так, как в браузере.
+    environment: 'jsdom',
+    coverage: {
+      include: ['src/**/*.{ts,vue}'],
+      exclude: ['src/**/*.test.ts'],
+      reporter: ['text'],
+      thresholds: { 100: true },
+    },
+  },
 })

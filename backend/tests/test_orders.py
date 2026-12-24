@@ -78,6 +78,7 @@ def test_demo_state_does_not_change_source() -> None:
         ("needs_clarification", 9, TOTAL, "unpaid", True),
         ("preparing", 9, TOTAL, "paid", True),
         ("shipped", 9, TOTAL, "paid", True),
+        ("cancelled", 9, TOTAL, "not_invoiced", False),
     ],
 )
 def test_states(
@@ -203,3 +204,14 @@ def test_seed_demo_is_idempotent(
 def test_seed_demo_missing_file(capsys: pytest.CaptureFixture) -> None:
     assert cli.main(["seed-demo", "--file", "/nonexistent.json"]) == 1
     assert "Не удалось прочитать" in capsys.readouterr().err
+
+
+def test_order_file_without_fields_is_rejected() -> None:
+    with pytest.raises(ValueError, match="Неверный формат файла заявки"):
+        parse_order({})
+
+
+def test_cancelled_order_has_two_steps(demo_client: TestClient) -> None:
+    body = demo_client.get(f"/api/orders/{NUMBER}", params={"state": "cancelled"}).json()
+    steps = [(step["code"], step["state"]) for step in body["processing"]["steps"]]
+    assert steps == [("received", "done"), ("cancelled", "current")]

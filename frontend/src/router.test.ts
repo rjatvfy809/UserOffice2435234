@@ -5,7 +5,6 @@ import { createAppRouter, isPageChange } from './router'
 import { session } from './session'
 
 beforeEach(() => {
-  vi.stubGlobal('document', { title: '' })
   Object.assign(session, { user: undefined, failed: false, notice: '' })
 })
 afterEach(() => vi.unstubAllGlobals())
@@ -63,4 +62,27 @@ test('прямое открытие заявки фокус не перенос�
   expect(isPageChange(page('/orders/1'), START_LOCATION)).toBe(false)
   expect(isPageChange(page('/orders/1'), page('/'))).toBe(false)
   expect(isPageChange(page('/login'), page('/'))).toBe(true)
+})
+
+test.each([
+  ['/orders/1?demo=1&state=shipped', '/orders/1?state=shipped'],
+  ['/login?demo=1', '/'],
+])('демо-вход с адреса %s ведёт на %s', async (from, to) => {
+  vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ id: 1, login: 'demo' }))))
+  const router = createAppRouter(createMemoryHistory())
+
+  await router.push(from)
+
+  expect(router.currentRoute.value.fullPath).toBe(to)
+})
+
+test('неверное значение demo убирается из адреса без входа', async () => {
+  const fetchMock = vi.fn(async () => new Response('{}', { status: 401 }))
+  vi.stubGlobal('fetch', fetchMock)
+  const router = createAppRouter(createMemoryHistory())
+
+  await router.push('/login?demo=0')
+
+  expect(router.currentRoute.value.fullPath).toBe('/login')
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/demo', expect.anything())
 })

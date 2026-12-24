@@ -296,3 +296,11 @@ def test_cli_rejects_forbidden_login(
     assert cli.main(["create-user", login]) == 1
     assert message in capsys.readouterr().err
     assert not session.added
+
+
+def test_broken_json_is_422_with_position(client: TestClient) -> None:
+    response = client.post(
+        "/api/auth/login", content="{", headers={"Content-Type": "application/json"}
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"][0]["loc"] == ["body", 1]

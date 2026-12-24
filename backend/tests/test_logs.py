@@ -198,6 +198,17 @@ def test_unserializable_record_is_still_one_json_line(
     assert entry["ts"] and entry["serialization_error"]
 
 
+def test_unserializable_record_keeps_request_id() -> None:
+    record = logging.makeLogRecord({"msg": "event", "payload": float("nan")})
+    token = logs.request_id_var.set("req-1")
+    try:
+        entry = json.loads(logs.JsonFormatter("api").format(record))
+    finally:
+        logs.request_id_var.reset(token)
+    assert entry["request_id"] == "req-1"
+    assert entry["serialization_error"]
+
+
 @pytest.mark.parametrize("engine", [db.get_sync_engine, db.get_async_engine])
 def test_sql_parameters_are_hidden(engine) -> None:
     created = engine()

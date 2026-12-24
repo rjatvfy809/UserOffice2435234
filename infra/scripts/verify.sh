@@ -238,7 +238,7 @@ else
 fi
 if [ "$MODE" = "full" ]; then
   if [ -d backend/.venv ] && have uv; then
-    run "pytest" bash -c 'cd backend && uv run --frozen pytest -q'
+    run "pytest, покрытие 100%" bash -c 'cd backend && uv run --frozen pytest -q --cov'
   else
     skip "pytest" "нет backend/.venv (выполнить: cd backend && uv sync)"
   fi
@@ -249,7 +249,7 @@ if [ "$MODE" = "full" ]; then
   if [ -d frontend/node_modules ] && have pnpm; then
     run "vue-tsc" bash -c 'cd frontend && pnpm -s typecheck'
     run "eslint" bash -c 'cd frontend && pnpm -s lint'
-    run "vitest" bash -c 'cd frontend && pnpm -s test'
+    run "vitest, покрытие 100%" bash -c 'cd frontend && pnpm -s test:coverage'
   else
     skip "типы, линтер, тесты" "нет frontend/node_modules (выполнить: cd frontend && pnpm install)"
   fi

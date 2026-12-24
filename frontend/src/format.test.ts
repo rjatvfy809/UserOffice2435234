@@ -37,7 +37,7 @@ test('склонения', () => {
 
 test('state и demo принимаются только из белого списка', () => {
   expect(parseState('shipped')).toBe('shipped')
-  for (const bad of ['cancelled', '', 'SHIPPED', ['shipped'], undefined, null, 'constructor']) {
+  for (const bad of ['paid', '', 'SHIPPED', ['shipped'], undefined, null, 'constructor']) {
     expect(parseState(bad)).toBeNull()
   }
   expect(parseDemo('1')).toBe(true)
