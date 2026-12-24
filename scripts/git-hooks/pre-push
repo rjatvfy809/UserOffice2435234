@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Перед пушем: аудит уязвимостей зависимостей. Включается один раз на клон:
+#   git config core.hooksPath scripts/git-hooks
+exec "$(git rev-parse --show-toplevel)/scripts/verify.sh" --audit

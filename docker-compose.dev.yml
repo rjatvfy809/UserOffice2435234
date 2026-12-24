@@ -1,0 +1,17 @@
+# Разработка: docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+# Открывает порты сервисов на localhost и перезапускает API при правке кода.
+# Фронтенд в разработке запускается отдельно: cd frontend && pnpm dev
+
+services:
+  postgres:
+    ports: ["127.0.0.1:${DEV_POSTGRES_PORT:?не задано, см. .env.example}:${POSTGRES_PORT}"]
+  redis:
+    ports: ["127.0.0.1:${DEV_REDIS_PORT:?не задано, см. .env.example}:${REDIS_PORT}"]
+  api:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload", "--no-access-log"]
+    ports: ["127.0.0.1:${DEV_API_PORT:?не задано, см. .env.example}:8000"]
+    volumes:
+      - ./backend/app:/app/app
+  worker:
+    volumes:
+      - ./backend/app:/app/app

@@ -1,0 +1,40 @@
+[project]
+name = "user-office-backend"
+version = "0.1.0"
+description = "API и очередь тяжёлых задач user_office"
+requires-python = ">=3.15"
+dependencies = [
+    "fastapi>=0.168",
+    "uvicorn[standard]>=0.58",
+    "pydantic>=2.14",
+    "pydantic-settings>=2.16",
+    "sqlalchemy[asyncio]>=2.1",
+    "psycopg[binary]>=3.3",
+    "alembic>=1.20",
+    "celery[redis]>=5.7",
+    "redis>=8.2",
+    "bcrypt>=5.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2",
+    "httpx2>=2.18",
+    "ruff>=0.17",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+line-length = 100
+target-version = "py314"  # поднять до py315, когда ruff начнёт его принимать
+extend-exclude = ["migrations/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+ignore = ["B008"]  # Depends() в значениях по умолчанию — штатный приём FastAPI
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

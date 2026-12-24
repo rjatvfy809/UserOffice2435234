@@ -1,0 +1,157 @@
+# Запуск: cp .env.example .env && docker compose up --build
+# Все значения берутся из окружения (.env в корне); без обязательной переменной запуск
+# остановится с ошибкой. Наружу опубликованы только nginx и страница логов (на LOGS_BIND_ADDR).
+# Данные Postgres и Redis лежат в ./data (в git не попадает).
+
+# Ротация логов Docker для всех сервисов.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: ${LOG_MAX_SIZE:?не задано, см. .env.example}
+    max-file: "${LOG_MAX_FILES:?не задано, см. .env.example}"
+
+x-backend: &backend
+  build: ./backend
+  logging: *logging
+  environment:
+    APP_ENV: ${APP_ENV:?не задано, см. .env.example}
+    DATABASE_URL: ${DATABASE_URL:?не задано, см. .env.example}
+    REDIS_URL: ${REDIS_URL:?не задано, см. .env.example}
+    CELERY_BROKER_URL: ${CELERY_BROKER_URL:?не задано, см. .env.example}
+    CELERY_RESULT_BACKEND: ${CELERY_RESULT_BACKEND:?не задано, см. .env.example}
+    CORS_ORIGINS: ${CORS_ORIGINS:?не задано, см. .env.example}
+    SESSION_TTL_SECONDS: ${SESSION_TTL_SECONDS:?не задано, см. .env.example}
+    SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:?не задано, см. .env.example}
+    LOGIN_MAX_ATTEMPTS: ${LOGIN_MAX_ATTEMPTS:?не задано, см. .env.example}
+    LOGIN_WINDOW_SECONDS: ${LOGIN_WINDOW_SECONDS:?не задано, см. .env.example}
+    LOG_LEVEL: ${LOG_LEVEL:?не задано, см. .env.example}
+  restart: unless-stopped
+
+services:
+  postgres:
+    # Официальный образ плюс исправления безопасности, см. postgres/Dockerfile.
+    build: ./postgres
+    logging: *logging
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:?не задано, см. .env.example}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?не задано, см. .env.example}
+      POSTGRES_DB: ${POSTGRES_DB:?не задано, см. .env.example}
+      PGPORT: ${POSTGRES_PORT:?не задано, см. .env.example}
+    volumes:
+      - ./data/postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    # Официальный образ плюс исправления безопасности, см. redis/Dockerfile.
+    build: ./redis
+    logging: *logging
+    # noeviction: очередь задач не должна вытесняться при нехватке памяти.
+    command:
+      - redis-server
+      - --port
+      - ${REDIS_PORT:?не задано, см. .env.example}
+      - --appendonly
+      - "yes"
+      - --maxmemory-policy
+      - noeviction
+    volumes:
+      - ./data/redis:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -p ${REDIS_PORT} ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  api:
+    <<: *backend
+    # Заголовкам X-Forwarded-* доверяем от любого адреса: api не опубликован наружу, к нему ходит
+    # только nginx, а nginx заголовок X-Forwarded-For перезаписывает (см. nginx/default.conf).
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # В образе нет curl, поэтому запрос делает сам Python. Проверяется только живость процесса:
+      # состояние Postgres и Redis отдаёт /api/health/ready.
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health/live', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *backend
+    command:
+      - celery
+      - -A
+      - app.worker.celery_app
+      - worker
+      - -Q
+      - heavy
+      - --loglevel=INFO
+      - --concurrency=${WORKER_CONCURRENCY:?не задано, см. .env.example}
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
+    healthcheck:
+      # Отвечает главный процесс воркера, поэтому проверка проходит и во время долгой задачи.
+      test: ["CMD-SHELL", "celery -A app.worker.celery_app inspect ping -d celery@$$HOSTNAME --timeout 10 | grep -q pong"]
+      interval: 30s
+      timeout: 20s
+      retries: 3
+      start_period: 30s
+
+  nginx:
+    build:
+      context: .
+      dockerfile: nginx/Dockerfile
+    logging: *logging
+    ports:
+      - "${HTTP_PORT:?не задано, см. .env.example}:80"
+    depends_on:
+      api: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/healthz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 5s
+    restart: unless-stopped
+
+  # Просмотр логов всех контейнеров проекта в одном месте. Ничего не хранит: читает логи Docker.
+  dozzle:
+    image: amir20/dozzle:v11.6.5
+    logging: *logging
+    environment:
+      DOZZLE_AUTH_PROVIDER: simple
+      DOZZLE_NO_ANALYTICS: "true"
+      # Только просмотр: управление контейнерами и консоль из страницы логов выключены явно.
+      DOZZLE_ENABLE_ACTIONS: "false"
+      DOZZLE_ENABLE_SHELL: "false"
+      DOZZLE_FILTER: label=com.docker.compose.project=${COMPOSE_PROJECT_NAME:?не задано, см. .env.example}
+    volumes:
+      # Только чтение файла сокета; ограничения запросов к API Docker это не даёт.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./data/dozzle:/data
+    ports:
+      - "${LOGS_BIND_ADDR:?не задано, см. .env.example}:${LOGS_PORT:?не задано, см. .env.example}:8080"
+    healthcheck:
+      test: ["CMD", "/dozzle", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    restart: unless-stopped
