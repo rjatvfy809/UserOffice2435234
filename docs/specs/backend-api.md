@@ -27,7 +27,9 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 ## Публичные контракты
 
 - `GET /api/health/live` → `{"status": "ok"}`; внешние сервисы не трогает
-- `GET /api/health/ready` → `{"status": "ok" | "degraded", "db": ..., "redis": ...}`; всегда 200
+- `GET /api/health/ready` → `{"status": "ok" | "degraded", "db": "ok" | "fail", "redis": "ok" |
+  "fail"}`; всегда 200. Причина сбоя — только в логе: `health check failed` с `dependency` и `error`
+  (тип исключения, без текста)
 - `POST /api/auth/login` с телом `{"login": 1..64 символа, "password": 1..72 байта UTF-8}` → 200
   `{"id", "login"}` и cookie сессии (HttpOnly, SameSite=Lax, Path=/, без Domain, Max-Age = TTL). Имя и
   `Secure` зависят от `SESSION_COOKIE_SECURE`: true — `__Host-session` с `Secure`, false — `session` без
@@ -109,6 +111,11 @@ HTTP API на FastAPI. Принимает запросы фронтенда, п�
 
 ## Инварианты
 
+- Сессия базы подключается только как `Depends(get_session, scope="function")` и освобождается до
+  отправки ответа; вход закрывает её до проверки пароля.
+- Клиент Redis закрывается при остановке приложения (`lifespan` в `main.py`).
+- `create-user` отклоняет логин с нулевым байтом и логин `demo`, как вход и миграция `0003`.
+- `repr(Settings)` не показывает `database_url` и `redis_url`.
 - Все маршруты, кроме `/api/health/*` и `/api/auth/login`, `/api/auth/demo`,
   `/api/auth/config` (а также `logout`, безвредного без сессии, и документации OpenAPI), требуют входа: новый роутер получает зависимость `current_user`.
 - Пароли и токены сессий не пишутся в логи; в Redis лежит только хеш токена, в базе — хеш пароля.

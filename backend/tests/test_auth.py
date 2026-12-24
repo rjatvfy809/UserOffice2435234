@@ -4,6 +4,7 @@ from fastapi.testclient import TestClient
 from app import cli
 from app.api import auth
 from app.config import get_settings
+from app.db import get_session
 from app.models import User
 from app.security import hash_password, verify_password
 from tests.conftest import PASSWORD, FakeRedis
@@ -261,3 +262,37 @@ def test_unknown_login_still_checks_bcrypt(
     monkeypatch.setattr(auth, "verify_password", fake_verify)
     assert sign_in(client, login="nobody").status_code == 401
     assert checked == [auth.DUMMY_HASH]
+
+
+def test_session_is_closed_before_password_check(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    events: list[str] = []
+
+    class TrackedSession:
+        async def close(self) -> None:
+            events.append("closed")
+
+    def fake_verify(password: str, password_hash: str) -> bool:
+        events.append("verified")
+        return True
+
+    client.app.dependency_overrides[get_session] = TrackedSession
+    monkeypatch.setattr(auth, "verify_password", fake_verify)
+    assert sign_in(client).status_code == 200
+    assert events == ["closed", "verified"]
+
+
+@pytest.mark.parametrize(("login", "message"), [("a\x00b", "нулевых байтов"), ("demo", "демо")])
+def test_cli_rejects_forbidden_login(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    login: str,
+    message: str,
+) -> None:
+    session = FakeDbSession()
+    monkeypatch.setattr(cli, "sync_session", lambda: session)
+    monkeypatch.setattr(cli, "getpass", lambda prompt: PASSWORD)
+    assert cli.main(["create-user", login]) == 1
+    assert message in capsys.readouterr().err
+    assert not session.added

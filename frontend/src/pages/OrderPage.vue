@@ -36,7 +36,8 @@ async function load() {
   // Счётчик растёт и при уходе с заявки: поздний ответ не должен менять заголовок вкладки.
   const id = ++request
   const current = number.value
-  if (current === null) return
+  // При выходе пользователь исчезает раньше, чем страница: запрос дал бы 401.
+  if (current === null || !session.user) return
   const wanted = state.value
   if (loaded.value?.order.number !== current) loaded.value = null
   view.value = 'loading'
@@ -65,6 +66,13 @@ watch([number, state], load, { immediate: true })
 
 <template>
   <div class="space-y-5">
+    <!-- Живая область стоит в DOM заранее: диктор замечает только смену текста в ней. -->
+    <p
+      role="status"
+      class="sr-only"
+    >
+      {{ view === 'loading' && loaded ? 'Загружаем заявку…' : '' }}
+    </p>
     <DemoBar
       v-if="isDemo"
       :current="state ?? loaded?.order.processing.code ?? null"
@@ -92,12 +100,17 @@ watch([number, state], load, { immediate: true })
     <div
       v-else-if="!loaded"
       role="status"
-      class="space-y-4"
     >
       <span class="sr-only">Загружаем заявку…</span>
-      <USkeleton class="h-48 w-full" />
-      <USkeleton class="h-24 w-full" />
-      <USkeleton class="h-64 w-full" />
+      <!-- USkeleton сам ставит role="alert" с английской подписью: прячем от диктора. -->
+      <div
+        aria-hidden="true"
+        class="space-y-4"
+      >
+        <USkeleton class="h-48 w-full" />
+        <USkeleton class="h-24 w-full" />
+        <USkeleton class="h-64 w-full" />
+      </div>
     </div>
     <div
       v-else

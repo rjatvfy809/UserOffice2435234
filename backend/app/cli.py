@@ -27,6 +27,10 @@ def create_user(login: str) -> None:
     """Создаёт пользователя. Ошибки ввода и занятый логин — ValueError с понятным текстом."""
     if not 1 <= len(login) <= 64:
         raise ValueError("Логин должен быть длиной от 1 до 64 символов")
+    if "\x00" in login:
+        raise ValueError("Логин не должен содержать нулевых байтов")
+    if login == DEMO_LOGIN:
+        raise ValueError("Это логин демо-покупателя, вход по паролю под ним запрещён")
     occupied = f"Логин «{login}» уже занят"
     with sync_session() as session:
         if session.scalar(select(User.id).where(User.login == login)) is not None:

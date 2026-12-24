@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import UCard from '@nuxt/ui/components/Card.vue'
 import USkeleton from '@nuxt/ui/components/Skeleton.vue'
-import { onMounted, ref } from 'vue'
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { api, ApiError } from '../api'
@@ -10,17 +10,26 @@ import LoadError from '../components/LoadError.vue'
 const route = useRoute()
 const router = useRouter()
 const view = ref<'loading' | 'empty' | 'error'>('loading')
+let request = 0
+
+onBeforeUnmount(() => {
+  request++
+})
 
 async function load() {
+  // Поздний ответ после ухода со страницы не должен перебрасывать на заявку.
+  const id = ++request
   view.value = 'loading'
   try {
     const [first] = await api.orders()
+    if (id !== request) return
     if (!first) {
       view.value = 'empty'
       return
     }
     await router.replace({ name: 'order', params: { number: first.number }, query: route.query })
   } catch (e) {
+    if (id !== request) return
     // 401 уводит на вход обработчиком в main.ts.
     if (!(e instanceof ApiError && e.status === 401)) view.value = 'error'
   }
@@ -33,11 +42,16 @@ onMounted(load)
   <div
     v-if="view === 'loading'"
     role="status"
-    class="space-y-3"
   >
     <span class="sr-only">Загружаем заявки…</span>
-    <USkeleton class="h-10 w-2/3" />
-    <USkeleton class="h-40 w-full" />
+    <!-- USkeleton сам ставит role="alert" с английской подписью: прячем от диктора. -->
+    <div
+      aria-hidden="true"
+      class="space-y-3"
+    >
+      <USkeleton class="h-10 w-2/3" />
+      <USkeleton class="h-40 w-full" />
+    </div>
   </div>
   <LoadError
     v-else-if="view === 'error'"

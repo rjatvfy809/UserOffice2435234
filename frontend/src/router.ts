@@ -1,4 +1,9 @@
-import { createRouter, createWebHistory, type RouterHistory } from 'vue-router'
+import {
+  createRouter,
+  createWebHistory,
+  START_LOCATION,
+  type RouterHistory,
+} from 'vue-router'
 
 import { api, ApiError } from './api'
 import { demoErrorMessage } from './messages'
@@ -10,6 +15,17 @@ import { parseDemo } from './query'
 import { session } from './session'
 
 export const APP_TITLE = 'Кабинет покупателя'
+
+type Place = { name?: unknown; path: string }
+
+/**
+ * Сменилась ли страница так, что фокус пора перенести на содержимое. Первая загрузка (вместе с
+ * переходом с `/` на заявку) и смена только query не считаются: иначе кнопки теряют фокус.
+ */
+export function isPageChange(to: Place, from: Place): boolean {
+  if (from === START_LOCATION || to.path === from.path) return false
+  return !(from.name === 'home' && to.name === 'order')
+}
 
 export function createAppRouter(history: RouterHistory = createWebHistory()) {
   const router = createRouter({

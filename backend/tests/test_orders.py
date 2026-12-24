@@ -34,8 +34,9 @@ def demo_client(client: TestClient, user: User, monkeypatch: pytest.MonkeyPatch)
     async def by_owner(session: object, owner_id: int) -> list[Order]:
         return [order for order in stored if order.owner_id == owner_id]
 
-    async def by_number(session: object, number: str) -> Order | None:
-        return next((order for order in stored if order.number == number), None)
+    async def by_number(session: object, number: str, owner_id: int) -> Order | None:
+        found = (o for o in stored if o.number == number and o.owner_id == owner_id)
+        return next(found, None)
 
     monkeypatch.setattr(orders_api, "find_orders_by_owner", by_owner)
     monkeypatch.setattr(orders_api, "find_order_by_number", by_number)

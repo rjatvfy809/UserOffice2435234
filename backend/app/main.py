@@ -3,6 +3,7 @@ import logging
 import re
 import time
 import uuid
+from collections.abc import AsyncIterator
 
 from fastapi import APIRouter, FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -14,6 +15,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from app.api import auth, health, orders
 from app.config import get_settings
 from app.logs import request_id_var, setup_logging
+from app.redis import close_redis
 
 NO_STORE_PREFIXES = ("/api/orders/", "/api/auth/")
 REQUEST_ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -161,10 +163,21 @@ async def validation_error_handler(request: Request, exc: RequestValidationError
     return JSONResponse({"detail": errors}, status_code=422)
 
 
+@contextlib.asynccontextmanager
+async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    yield
+    await close_redis()
+
+
 def create_app() -> FastAPI:
     setup_logging("api")
     settings = get_settings()
-    app = FastAPI(title="user_office API", docs_url="/api/docs", openapi_url="/api/openapi.json")
+    app = FastAPI(
+        title="user_office API",
+        docs_url="/api/docs",
+        openapi_url="/api/openapi.json",
+        lifespan=lifespan,
+    )
     # Самый внутренний слой: отказ получает те же заголовки и строку в логе, что и прочие ответы.
     app.add_middleware(OriginCheckMiddleware, allowed=settings.cors_origins)
     app.add_middleware(NoStoreMiddleware)

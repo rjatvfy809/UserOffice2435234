@@ -3,6 +3,7 @@
 import re
 from datetime import datetime
 from pathlib import Path
+from typing import TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.exceptions import RequestValidationError
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
+from starlette.concurrency import run_in_threadpool
 
 from app.api.auth import current_user
 from app.config import get_settings
@@ -117,8 +119,12 @@ async def find_orders_by_owner(session: AsyncSession, owner_id: int) -> list[Ord
     return list(await session.scalars(query))
 
 
-async def find_order_by_number(session: AsyncSession, number: str) -> Order | None:
-    query = select(Order).where(Order.number == number).options(selectinload(Order.items))
+async def find_order_by_number(session: AsyncSession, number: str, owner_id: int) -> Order | None:
+    query = (
+        select(Order)
+        .where(Order.number == number, Order.owner_id == owner_id)
+        .options(selectinload(Order.items))
+    )
     return await session.scalar(query)
 
 
@@ -155,7 +161,14 @@ def _payment(data: OrderData) -> PaymentOut:
     return PaymentOut(code=data.payment_status, title=PAYMENT_TITLES[data.payment_status])
 
 
-def _totals(data: OrderData) -> dict:
+class Totals(TypedDict):
+    processed_count: int
+    total_count: int
+    total_kopecks: int | None
+    total_is_final: bool
+
+
+def _totals(data: OrderData) -> Totals:
     return {
         "processed_count": processed_count(data),
         "total_count": len(data.items),
@@ -199,7 +212,8 @@ def _order_out(data: OrderData) -> OrderOut:
 
 @router.get("")
 async def list_orders(
-    user: User = Depends(current_user), session: AsyncSession = Depends(get_session)
+    user: User = Depends(current_user),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> list[OrderSummaryOut]:
     result = []
     for order in await find_orders_by_owner(session, user.id):
@@ -227,8 +241,8 @@ async def _load_order(
 ) -> OrderData:
     """Своя заявка с учётом демонстрационного состояния; иначе 404 или 422."""
     # Нулевой байт Postgres в строках не принимает.
-    order = None if "\x00" in number else await find_order_by_number(session, number)
-    if order is None or order.owner_id != user.id:
+    order = None if "\x00" in number else await find_order_by_number(session, number, user.id)
+    if order is None:
         raise _not_found()
     data = _order_data(order)
     if state is not None and user.login == DEMO_LOGIN:
@@ -263,7 +277,7 @@ async def get_order(
     number: str,
     state: str | None = None,
     user: User = Depends(current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> OrderOut:
     return _order_out(await _load_order(number, state, user, session))
 
@@ -277,10 +291,13 @@ async def get_invoice(
     number: str,
     state: str | None = None,
     user: User = Depends(current_user),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> FileResponse:
     invoice = (await _load_order(number, state, user, session)).invoice
-    path = _invoice_path(invoice.filename) if invoice and invoice.filename else None
+    path = None
+    if invoice and invoice.filename:
+        # Обращения к диску не должны блокировать цикл событий.
+        path = await run_in_threadpool(_invoice_path, invoice.filename)
     if invoice is None or path is None:
         raise _not_found()
     return FileResponse(

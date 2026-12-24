@@ -5,6 +5,12 @@ import OfferInfo from './OfferInfo.vue'
 
 defineProps<{ items: Item[] }>()
 
+type PricedItem = Item & { unit_price_kopecks: number; line_total_kopecks: number }
+
+function hasPrice(item: Item): item is PricedItem {
+  return item.unit_price_kopecks !== null && item.line_total_kopecks !== null
+}
+
 function laterText(item: Item): string {
   return item.status === 'needs_clarification' ? 'появится после уточнения' : 'появится после подбора'
 }
@@ -100,7 +106,7 @@ function laterText(item: Item): string {
             {{ item.quantity }}&nbsp;{{ item.unit }}
           </td>
           <td
-            v-if="item.unit_price_kopecks === null || item.line_total_kopecks === null"
+            v-if="!hasPrice(item)"
             colspan="2"
             class="p-2 py-3 text-center text-muted"
           >
@@ -157,7 +163,7 @@ function laterText(item: Item): string {
             </dd>
           </div>
           <div
-            v-if="item.unit_price_kopecks === null || item.line_total_kopecks === null"
+            v-if="!hasPrice(item)"
             class="col-span-2"
           >
             <dt class="text-muted">

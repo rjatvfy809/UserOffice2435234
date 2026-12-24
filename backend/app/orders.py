@@ -4,7 +4,7 @@
 """
 
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, NotRequired, TypedDict, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -25,7 +25,7 @@ StepState = Literal["done", "current", "upcoming"]
 DemoState = Literal[
     "received", "matching", "offer_ready", "needs_clarification", "preparing", "shipped"
 ]
-DEMO_STATES: tuple[str, ...] = DemoState.__args__
+DEMO_STATES: tuple[str, ...] = get_args(DemoState)
 
 
 @dataclass(frozen=True)
@@ -111,7 +111,46 @@ class OrderData(BaseModel):
     items: list[ItemData]
 
 
-def parse_order(raw: dict) -> OrderData:
+class RawPayer(TypedDict):
+    name: str
+    inn: str
+    kpp: str
+    address: str
+    email: str
+    isFictional: bool
+    note: NotRequired[str | None]
+
+
+class RawInvoice(TypedDict):
+    number: str
+    filename: str | None
+
+
+class RawItem(TypedDict):
+    id: int
+    clientName: str
+    supplierName: str | None
+    supplierSku: str | None
+    quantity: int
+    unit: str
+    unitPriceKopecks: int | None
+    lineTotalKopecks: int | None
+    shippingEta: str | None
+    status: ItemStatus
+
+
+class RawOrder(TypedDict):
+    """Формат файла учебной заявки. Сами значения проверяет Pydantic."""
+
+    number: str
+    currency: str
+    paymentStatus: PaymentCode
+    payer: RawPayer
+    invoice: RawInvoice | None
+    items: list[RawItem]
+
+
+def parse_order(raw: RawOrder) -> OrderData:
     """Разбирает файл учебной заявки. Неверный формат — ValueError.
 
     Статуса обработки в файле нет: данные соответствуют `offer_ready`.

@@ -29,3 +29,21 @@ test('названия из данных выводятся текстом, а �
   expect(html).toContain('появится после подбора')
   expect(html).not.toContain('₽')
 })
+
+test('позиция с ценой показывает цену и сумму', async () => {
+  const priced: Item = { ...item, unit_price_kopecks: 100_00, line_total_kopecks: 200_00 }
+
+  const html = await renderToString(createSSRApp(ItemList, { items: [priced] }))
+
+  expect(html).toContain('200\u00a0₽')
+  expect(html).not.toContain('появится после')
+})
+
+test('без суммы позиции цена тоже не показывается', async () => {
+  const half: Item = { ...item, unit_price_kopecks: 100_00 }
+
+  const html = await renderToString(createSSRApp(ItemList, { items: [half] }))
+
+  expect(html).toContain('появится после подбора')
+  expect(html).not.toContain('₽')
+})

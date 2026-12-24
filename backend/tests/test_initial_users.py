@@ -131,3 +131,16 @@ def test_offline_mode_is_skipped(monkeypatch: pytest.MonkeyPatch) -> None:
     context = MigrationContext.configure(dialect_name="sqlite", opts={"as_sql": True})
     with Operations.context(context):
         module.upgrade()
+
+
+def test_settings_repr_hides_connection_passwords(monkeypatch: pytest.MonkeyPatch) -> None:
+    urls = {
+        "DATABASE_URL": f"postgresql+psycopg://app:{SECRET}@db:5432/app",
+        "REDIS_URL": f"redis://:{SECRET}@redis:6379/0",
+    }
+    for name, value in urls.items():
+        monkeypatch.setenv(name, value)
+    result = Settings(_env_file=None)
+    assert SECRET not in repr(result) + str(result)
+    # Миграции и подключения получают обычную строку.
+    assert (result.database_url, result.redis_url) == tuple(urls.values())

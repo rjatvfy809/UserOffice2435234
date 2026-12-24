@@ -36,7 +36,11 @@ def get_sync_engine() -> Engine:
 
 
 async def get_session() -> AsyncIterator[AsyncSession]:
-    """Зависимость FastAPI: одна сессия на запрос."""
+    """Зависимость FastAPI: одна сессия на запрос.
+
+    Подключать только как `Depends(get_session, scope="function")`: сессия закрывается до отправки
+    ответа. Другой scope дал бы тому же запросу вторую сессию.
+    """
     factory = async_sessionmaker(get_async_engine(), expire_on_commit=False)
     async with factory() as session:
         yield session

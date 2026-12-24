@@ -54,8 +54,10 @@ const KINDS = {
   payment: { not_invoiced: NEUTRAL, unpaid: ATTENTION, paid: DONE },
 } satisfies Record<string, Record<string, BadgeKind>>
 
+export type BadgeGroup = keyof typeof KINDS
+
 /** Неизвестный код — нейтральный вид; текст всегда берётся с сервера. */
-export function badgeKind(group: keyof typeof KINDS, code: string): BadgeKind {
+export function badgeKind(group: BadgeGroup, code: string): BadgeKind {
   const kinds: Record<string, BadgeKind> = KINDS[group]
   return (Object.hasOwn(kinds, code) && kinds[code]) || NEUTRAL
 }

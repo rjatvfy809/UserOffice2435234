@@ -39,7 +39,8 @@
   `--sql` ничего не пишет. `downgrade` никого не удаляет. Выполняется один раз на базу: если
   переменная была пуста или изменена позже, пользователей заводит `create-user`. Проверена
   на Postgres 18 24.12.2026 (тесты — на SQLite в памяти)
-- `app.db.get_session` — зависимость FastAPI, одна `AsyncSession` на запрос
+- `app.db.get_session` — зависимость FastAPI, одна `AsyncSession` на запрос. Подключается только с
+  `scope="function"`: закрывается после обработчика, до отправки ответа
 - `app.db.sync_session()` — синхронная сессия для `app/cli.py`
 - `DATABASE_URL` вида `postgresql+psycopg://...` — один URL для обоих режимов (драйвер psycopg 3)
 - В Docker миграции применяет одноразовый сервис `migrate` до старта `api`

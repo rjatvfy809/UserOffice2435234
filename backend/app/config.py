@@ -5,7 +5,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Annotated
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 
@@ -15,8 +15,9 @@ class Settings(BaseSettings):
 
     app_env: str = "dev"
     # Один URL для API (async) и app/cli.py (sync): драйвер psycopg 3 умеет оба режима.
-    database_url: str = "postgresql+psycopg://app:app@localhost:5432/app"
-    redis_url: str = "redis://localhost:6379/0"
+    # repr=False: в адресах есть пароли. Не SecretStr: миграции читают database_url как строку.
+    database_url: str = Field("postgresql+psycopg://app:app@localhost:5432/app", repr=False)
+    redis_url: str = Field("redis://localhost:6379/0", repr=False)
     cors_origins: list[str] = ["http://localhost:5173"]
     session_ttl_seconds: int = 604800
     session_cookie_secure: bool = False

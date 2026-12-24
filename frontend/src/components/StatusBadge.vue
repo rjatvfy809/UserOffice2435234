@@ -2,9 +2,9 @@
 import UBadge from '@nuxt/ui/components/Badge.vue'
 import { computed } from 'vue'
 
-import { badgeKind } from '../format'
+import { badgeKind, type BadgeGroup } from '../format'
 
-const props = defineProps<{ group: 'processing' | 'item' | 'payment'; code: string; title: string }>()
+const props = defineProps<{ group: BadgeGroup; code: string; title: string }>()
 const kind = computed(() => badgeKind(props.group, props.code))
 </script>
 

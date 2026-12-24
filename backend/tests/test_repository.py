@@ -61,19 +61,20 @@ def test_queries(engine: Engine) -> None:
         session.add_all([older, newer, make_order("3", bob)])
         session.commit()
 
-    def run(query, argument):
+    def run(query, *arguments):
         # Сессия закрыта до проверок: не загруженные позиции дали бы DetachedInstanceError.
         with Session(engine) as session:
-            return asyncio.run(query(AsyncWrapper(session), argument))
+            return asyncio.run(query(AsyncWrapper(session), *arguments))
 
     by_alice = run(orders_api.find_orders_by_owner, alice)
     assert [order.number for order in by_alice] == ["2", "1"]
     assert [order.number for order in run(orders_api.find_orders_by_owner, bob)] == ["3"]
     for order in by_alice:
         assert [item.position for item in order.items] == list(range(1, 11))
-    found = run(orders_api.find_order_by_number, "3")
+    found = run(orders_api.find_order_by_number, "3", bob)
     assert (found.owner_id, len(found.items)) == (bob, 10)
-    assert run(orders_api.find_order_by_number, "4") is None
+    assert run(orders_api.find_order_by_number, "3", alice) is None
+    assert run(orders_api.find_order_by_number, "4", bob) is None
 
 
 def snapshot(engine: Engine) -> tuple:

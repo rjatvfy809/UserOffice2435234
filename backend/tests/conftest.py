@@ -70,6 +70,13 @@ class FakePipeline:
         return [command() for command in self.commands]
 
 
+class FakeSession:
+    """Вход закрывает сессию до проверки пароля; запросы к базе подменяют функции find_*."""
+
+    async def close(self) -> None:
+        return None
+
+
 @pytest.fixture
 def redis() -> FakeRedis:
     return FakeRedis()
@@ -91,6 +98,6 @@ def client(redis: FakeRedis, user: User, monkeypatch: pytest.MonkeyPatch) -> Ite
     monkeypatch.setattr(auth, "find_user_by_login", by_login)
     monkeypatch.setattr(auth, "find_user_by_id", by_id)
     app.dependency_overrides[get_redis] = lambda: redis
-    app.dependency_overrides[get_session] = lambda: None
+    app.dependency_overrides[get_session] = FakeSession
     yield TestClient(app)
     app.dependency_overrides.clear()

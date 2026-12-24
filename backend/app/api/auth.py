@@ -3,6 +3,7 @@
 import hashlib
 import logging
 import secrets
+from typing import Literal, TypedDict
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, Field, field_validator
@@ -78,7 +79,15 @@ def session_token(request: Request) -> str | None:
     return request.cookies.get(get_settings().session_cookie_name)
 
 
-def _cookie_attributes() -> dict:
+class CookieAttributes(TypedDict):
+    key: str
+    path: str
+    secure: bool
+    httponly: bool
+    samesite: Literal["lax"]
+
+
+def _cookie_attributes() -> CookieAttributes:
     """Общие для установки и удаления: без Secure и Path=/ браузер не тронет __Host- cookie."""
     return {
         "key": get_settings().session_cookie_name,
@@ -92,7 +101,7 @@ def _cookie_attributes() -> dict:
 async def current_user(
     token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> User:
     """Зависимость для закрытых маршрутов: пользователь по cookie или 401."""
     user_id = await get_session_user_id(redis, token) if token else None
@@ -109,7 +118,7 @@ async def login(
     response: Response,
     old_token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> UserOut:
     settings = get_settings()
     ip = request.client.host if request.client else "unknown"
@@ -123,9 +132,12 @@ async def login(
 
     user = await find_user_by_login(session, body.login)
     password_hash = user.password_hash if user else DUMMY_HASH
+    active = user is not None and user.is_active
+    # Соединение с базой не должно быть занято, пока считается bcrypt.
+    await session.close()
     # bcrypt занимает сотни миллисекунд и не должен блокировать цикл событий.
     matches = await run_in_threadpool(verify_password, body.password, password_hash)
-    if user is None or not user.is_active or not matches:
+    if user is None or not active or not matches:
         if user is None:
             reason = "unknown_login"
         elif not matches:
@@ -164,7 +176,7 @@ async def demo_login(
     response: Response,
     old_token: str | None = Depends(session_token),
     redis: Redis = Depends(get_redis),
-    session: AsyncSession = Depends(get_session),
+    session: AsyncSession = Depends(get_session, scope="function"),
 ) -> UserOut:
     """Вход без пароля под демо-покупателем, если он включён настройкой."""
     settings = get_settings()
