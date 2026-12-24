@@ -126,6 +126,13 @@ check_protected() {
   return $rc
 }
 
+# Ограничения Timeweb: файл с ними отклоняется до сборки.
+check_timeweb() {
+  local out
+  out="$(grep -nE '^[^#]*(\.\./|: *\.\. *$)|^ *(volumes|extends|include|name|privileged):' docker-compose.yml || true)"
+  [ -z "$out" ] || { echo "площадка отклонит docker-compose.yml:"; echo "$out"; return 1; }
+}
+
 ruff_cmd() {
   if have_ruff; then (cd backend && ruff "$@")
   else (cd backend && uv run --frozen ruff "$@"); fi
@@ -205,7 +212,8 @@ if have docker && docker compose version >/dev/null 2>&1; then
   run "docker compose config (dev)" docker compose --env-file infra/.env.example \
     -f infra/docker-compose.local.yml -f infra/docker-compose.dev.yml config -q
   run "docker compose config (Timeweb)" docker compose --env-file infra/.env.example \
-    -f infra/docker-compose.yml config -q
+    -f docker-compose.yml config -q
+  run "ограничения Timeweb" check_timeweb
 else
   skip "docker compose config" "нет docker compose"
 fi

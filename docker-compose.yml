@@ -8,9 +8,8 @@
 #   - HTTPS завершает прокси площадки, до nginx запрос доходит по HTTP.
 # Без `extends`, `include`, `name` и томов: площадка отклоняет файл с ними.
 #
-# В панели площадки указать «Расширенные настройки → Путь до директории проекта»:
-#   /infra
-# Имя файла не менять: площадка берёт из папки именно docker-compose.yml.
+# Файл лежит в корне, а не в infra/: площадка не разрешает контексты сборки выше папки compose-файла
+# и берёт файл только с именем docker-compose.yml. Поле «Путь до директории проекта» оставить пустым.
 # Переменные в панели необязательны: у всех есть значения по умолчанию, заданное в панели главнее.
 #   POSTGRES_PASSWORD  — только латинские буквы и цифры (подставляется в адрес базы). Значение по
 #                        умолчанию лежит в открытом репозитории: оно допустимо, только пока порт
@@ -21,7 +20,7 @@
 services:
   nginx:
     build:
-      context: ..
+      context: .
       dockerfile: infra/nginx/Dockerfile
     ports:
       - "${APP_PORT:-8080}:80"
@@ -39,7 +38,7 @@ services:
     restart: unless-stopped
 
   postgres:
-    build: ./postgres
+    build: ./infra/postgres
     environment:
       POSTGRES_USER: app
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-app-internal-only}
@@ -57,7 +56,7 @@ services:
     restart: unless-stopped
 
   redis:
-    build: ./redis
+    build: ./infra/redis
     # noeviction: вытеснение ключей разлогинило бы пользователей и сбросило счётчики попыток входа.
     command: ["redis-server", "--maxmemory-policy", "noeviction"]
     healthcheck:
@@ -73,8 +72,8 @@ services:
   # Миграции и учебная заявка: томов нет, поэтому данные создаются при каждом запуске с нуля.
   migrate:
     build:
-      context: ../backend
-      dockerfile: ../infra/backend/Dockerfile
+      context: .
+      dockerfile: infra/backend/Dockerfile
     command: ["sh", "-c", "alembic upgrade head && python -m app.cli seed-demo"]
     environment:
       <<: &backend-env
@@ -105,8 +104,8 @@ services:
 
   api:
     build:
-      context: ../backend
-      dockerfile: ../infra/backend/Dockerfile
+      context: .
+      dockerfile: infra/backend/Dockerfile
     # api наружу не опубликован, к нему ходит только nginx; X-Forwarded-For nginx перезаписывает.
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips=*", "--no-access-log", "--no-server-header"]
     environment: *backend-env

@@ -1,5 +1,5 @@
-# Контекст сборки — backend/ (см. infra/docker-compose.local.yml).
-# Один образ для API и миграций: команда запуска задаётся в infra/docker-compose.local.yml.
+# Контекст сборки — корень репозитория: Timeweb не разрешает контексты вне папки compose-файла.
+# Один образ для API и миграций: команда запуска задаётся в compose-файле.
 FROM python:3.15-slim
 
 COPY --from=ghcr.io/astral-sh/uv:0.13.8 /uv /uvx /bin/
@@ -18,10 +18,10 @@ RUN pip uninstall -y setuptools 2>/dev/null || true
 WORKDIR /app
 
 # Зависимости отдельным слоем: он пересобирается только при смене pyproject.toml / uv.lock.
-COPY pyproject.toml uv.lock ./
+COPY backend/pyproject.toml backend/uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv uv sync --frozen --no-dev
 
-COPY . .
+COPY backend/ ./
 
 RUN useradd --system --uid 1001 app && chown -R app /app
 USER app

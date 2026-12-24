@@ -136,7 +136,7 @@
 
 ### Этап 6. Timeweb и HTTPS
 
-- [x] `infra/docker-compose.yml`: HTTPS по решению из открытого вопроса 2, `SESSION_COOKIE_SECURE=true`, закрытый `/api/docs`.
+- [x] `docker-compose.yml`: HTTPS по решению из открытого вопроса 2, `SESSION_COOKIE_SECURE=true`, закрытый `/api/docs`.
 - [ ] Настоящие секреты (`POSTGRES_PASSWORD`) и `PUBLIC_ORIGIN` (при необходимости `INITIAL_USERS`) — в панели Timeweb, не в `.env` на сервере (задаёт человек).
 - [ ] `set_real_ip_from` и `real_ip_header` не настроены: адреса прокси площадки неизвестны, поэтому лимит входа общий для всех (ADR-007).
 - [ ] Наружу — 80 и 443 прокси площадки; после деплоя проверить, не открыт ли `APP_PORT` по HTTP в обход прокси. Dozzle в prod нет.

@@ -1,11 +1,13 @@
-# Действует для infra/backend/Dockerfile; пути — от контекста сборки backend/.
+# Действует для infra/backend/Dockerfile; пути — от корня репозитория, образу нужен только backend/.
+*
+!backend
 **/.venv
 **/__pycache__
 **/*.pyc
 **/.pytest_cache
 **/.ruff_cache
-tests
+backend/tests
 **/.env
 **/.env.*
-AGENTS.md
-CLAUDE.md
+**/AGENTS.md
+**/CLAUDE.md

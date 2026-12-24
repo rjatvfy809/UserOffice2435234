@@ -15,8 +15,8 @@ x-logging: &logging
 
 x-backend: &backend
   build:
-    context: ../backend
-    dockerfile: ../infra/backend/Dockerfile
+    context: ..
+    dockerfile: infra/backend/Dockerfile
   logging: *logging
   environment: &backend-env
     APP_ENV: ${APP_ENV:?не задано, см. infra/.env.example}

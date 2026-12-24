@@ -16,9 +16,9 @@ Compose-файлы, `.env.example`, Dockerfile с их `Dockerfile.dockerignore`
 `.env` лежит рядом с compose-файлом: `infra/.env`. В `infra/docker-compose.local.yml` задано `name: user_office`,
 чтобы имена проекта и контейнеров не изменились. `data/` целиком в `.gitignore`.
 
-Стандартное имя `docker-compose.yml` носит файл для Timeweb, локальный называется
-`docker-compose.local.yml`: площадка при пути с именем другого файла всё равно взяла
-`docker-compose.yml` (первая попытка деплоя 24.12.2026).
+Исключение — `docker-compose.yml` для Timeweb: он лежит в корне. Площадка не разрешает контексты сборки
+выше папки compose-файла и при пути с именем другого файла берёт `docker-compose.yml` (попытки деплоя
+24.12.2026). Локальный файл называется `docker-compose.local.yml`.
 
 ## Отвергнутые варианты
 
@@ -29,9 +29,9 @@ Compose-файлы, `.env.example`, Dockerfile с их `Dockerfile.dockerignore`
 - Командам compose из корня нужен `-f infra/docker-compose.local.yml`.
 - На каждом клоне: перенести `.env` в `infra/.env` и заново выполнить
   `git config core.hooksPath infra/scripts/git-hooks`, иначе аудит перед пушем не запускается.
-- Контексты сборки лежат выше compose-файла; на Timeweb это не проверено (ADR-007).
-- В `infra/docker-compose.yml` имя проекта задать нельзя: локально он поднимается как проект `infra`,
-  отдельно от основного стека.
+- Все образы, кроме Postgres и Redis, собираются с контекстом в корне репозитория.
+- В `docker-compose.yml` имя проекта задать нельзя: локально он поднимается под именем папки. Если папка
+  называется `user_office`, запускать его с `-p`, иначе он заменит контейнеры основного стека.
 
 Сборке нужен BuildKit (в Docker Compose v2 он по умолчанию): только он читает `Dockerfile.dockerignore`
 и поддерживает `RUN --mount`.
